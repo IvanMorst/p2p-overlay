@@ -27,5 +27,9 @@ class PlainSecurity:
     def verify_peer(self, conn: Connection, expected_node_id: bytes | None) -> bytes:
         raise RuntimeError("plain mode does not provide transport-level verification")
 
+    def peer_identity(self, conn: Connection) -> None:
+        """В незащищённом режиме сертификата нет."""
+        return None
+
     def describe(self) -> dict[str, Any]:
         return {"mode": "plain", "tls": False}

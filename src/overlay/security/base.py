@@ -9,9 +9,12 @@
 from __future__ import annotations
 
 import ssl
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from ..transport.tcp import Connection
+
+if TYPE_CHECKING:  # pragma: no cover - только для аннотаций
+    from .trust import PeerIdentity
 
 
 class SecurityError(Exception):
@@ -39,6 +42,14 @@ class SecurityLayer(Protocol):
         """Проверить удалённую сторону и вернуть её ``NodeID``.
 
         Вызывается после TLS-рукопожатия и до обмена прикладными кадрами.
+        """
+        ...
+
+    def peer_identity(self, conn: Connection) -> PeerIdentity | None:
+        """Идентичность удалённой стороны, подтверждённая сертификатом.
+
+        Нужна, чтобы связать ключ сертификата с ``NodeID``, заявленным в
+        ``HELLO``, — и на входящем соединении тоже, а не только на исходящем.
         """
         ...
 

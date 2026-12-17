@@ -156,7 +156,10 @@ class PeerManager:
 
         try:
             contact = self._validate_hello(frame, conn, expected=None)
-        except (HandshakeError, ProtocolError, IdentityError) as e:
+            # Симметрично исходящей стороне: ключ из сертификата обязан
+            # совпадать с ключом, заявленным в HELLO.
+            self._bind_certificate_to_identity(conn, contact, inbound=True)
+        except (HandshakeError, ProtocolError, IdentityError, SecurityError) as e:
             await self._reject(conn, str(e))
             raise HandshakeError(str(e)) from e
 
@@ -282,6 +285,7 @@ class PeerManager:
         contact = self._validate_hello(reply, conn, expected=expected)
         if peer_id is not None and peer_id != contact.node_id:
             raise HandshakeError("HELLO identity differs from the TLS certificate identity")
+        self._bind_certificate_to_identity(conn, contact, inbound=False)
         self._attach_dispatcher(conn, contact)
         if self._metrics is not None:
             self._metrics.emit(
@@ -337,6 +341,36 @@ class PeerManager:
             )
         except Exception as e:
             raise HandshakeError(f"invalid peer contact: {e}") from e
+
+    def _bind_certificate_to_identity(
+        self, conn: Connection, contact: Contact, *, inbound: bool
+    ) -> None:
+        """Связать TLS-сертификат с идентичностью, заявленной в ``HELLO``.
+
+        Проверка выполняется в обе стороны. Без неё участник с валидным
+        сертификатом стенда мог бы заявить в ``HELLO`` чужой ``NodeID`` и
+        выдать себя за другой узел: цепочка сертификата при этом остаётся
+        корректной.
+        """
+        if not self._security.enabled:
+            return
+        peer = self._security.peer_identity(conn)
+        if peer is None:
+            raise HandshakeError("peer did not present a TLS certificate")
+        if peer.node_id != contact.node_id:
+            raise HandshakeError(
+                "TLS certificate NodeID does not match the HELLO NodeID: "
+                f"{peer.node_id.hex()[:12]} != {contact.node_id.hex()[:12]}"
+            )
+        if peer.public_key_der != contact.public_key_der:
+            raise HandshakeError("TLS certificate key does not match the HELLO key")
+        if self._metrics is not None:
+            self._metrics.emit(
+                "peer.identity_bound",
+                peer=contact.short_id,
+                inbound=inbound,
+                tls=conn.tls_version,
+            )
 
     def _contact_address(self, conn: Connection, host: str, port: int) -> tuple[str, int]:
         peer_host, peer_port = conn.peer_address

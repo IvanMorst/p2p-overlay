@@ -85,8 +85,13 @@ class MessageService:
         text: str,
         *,
         timeout: float | None = None,
+        message_id: bytes | None = None,
     ) -> MessageRecord:
-        """Отправить текст получателю через туннель и дождаться подтверждения."""
+        """Отправить текст получателю через туннель и дождаться подтверждения.
+
+        ``message_id`` можно задать явно: это нужно для проверки защиты от
+        повторной обработки при пересылке того же сообщения в новом туннеле.
+        """
         encoded = text.encode("utf-8")
         if len(encoded) > self.node.config.max_message_bytes:
             raise TunnelError(
@@ -96,10 +101,10 @@ class MessageService:
             raise TunnelError("cannot send a message to itself")
 
         destination = await self.node.resolve_contact(destination_node_id)
-        message_id = secrets.token_bytes(16)
+        identifier = message_id or secrets.token_bytes(16)
         payload = {
             "kind": KIND_MESSAGE,
-            "message_id": message_id,
+            "message_id": identifier,
             "from": self.node.node_id,
             "text": text,
             "sent_at": time.time(),
@@ -108,11 +113,11 @@ class MessageService:
         tunnel, reply = await self.manager.send_message(destination, payload, timeout=timeout)
         latency = time.perf_counter() - started
 
-        if reply.get("kind") != KIND_ACK or reply.get("message_id") != message_id:
+        if reply.get("kind") != KIND_ACK or reply.get("message_id") != identifier:
             raise TunnelError("invalid delivery acknowledgement")
         status = str(reply.get("status", "unknown"))
         record = MessageRecord(
-            message_id=message_id,
+            message_id=identifier,
             direction="out",
             peer=destination.short_id,
             text=text,
@@ -127,7 +132,7 @@ class MessageService:
         self.sent += 1
         self.node.metrics.emit(
             "app.sent",
-            message_id=message_id.hex(),
+            message_id=identifier.hex(),
             to=destination.short_id,
             status=status,
             latency_s=round(latency, 6),

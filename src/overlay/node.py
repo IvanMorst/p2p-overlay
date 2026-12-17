@@ -579,9 +579,17 @@ class Node:
         """Закрыть туннель и освободить состояние ретрансляторов."""
         await self.tunnels.close(tunnel_id)
 
-    async def send_message(self, destination_node_id: bytes, text: str) -> MessageRecord:
+    async def send_message(
+        self,
+        destination_node_id: bytes,
+        text: str,
+        *,
+        message_id: bytes | None = None,
+    ) -> MessageRecord:
         """Отправить текстовое сообщение получателю через туннель."""
-        return await self.messages.send_text(destination_node_id, text)
+        return await self.messages.send_text(
+            destination_node_id, text, message_id=message_id
+        )
 
     # ------------------------------------------------------------ background
 

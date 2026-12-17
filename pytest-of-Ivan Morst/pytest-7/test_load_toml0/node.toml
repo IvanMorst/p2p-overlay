@@ -1,0 +1,18 @@
+
+[node]
+node_id_bits = 128
+state_dir = "state-node1"
+
+[network]
+listen_host = "127.0.0.1"
+listen_port = 7100
+bootstrap_peers = ["127.0.0.1:7000", "127.0.0.1:7001"]
+
+[dht]
+k_bucket_size = 2
+alpha = 2
+replication_factor = 3
+record_ttl_seconds = 150
+
+[control]
+port = 9100
