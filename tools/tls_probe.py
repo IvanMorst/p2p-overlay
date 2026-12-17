@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 import sys
 import tempfile
 import time
@@ -61,7 +62,9 @@ async def run_probe(capture_dir: Path) -> dict[str, object]:
     from tests.lab import LabParams, make_lab
     from tests.proxy import RecordingProxy
 
-    tmp = Path(tempfile.mkdtemp(prefix="tls-probe-"))
+    work_root = capture_dir / ".work"
+    work_root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="tls-probe-", dir=work_root))
     lab = make_lab(tmp, LabParams(n=2, security_mode="tls13"))
     results: dict[str, object] = {"plaintext_found": None, "checks": {}}
     try:
@@ -145,6 +148,7 @@ async def run_probe(capture_dir: Path) -> dict[str, object]:
         return results
     finally:
         await lab.stop()
+        shutil.rmtree(work_root, ignore_errors=True)
 
 
 def main(argv: list[str] | None = None) -> int:
