@@ -43,3 +43,16 @@ tests/_pytest_tmp/
 
 # Служебный файл сообщения коммита
 .git-commit-msg
+
+# Временные каталоги стендов (создаются в рабочей директории, если TEMP
+# перенаправлен внутрь неё)
+exp-star-*/
+exp-ring-*/
+lab*/
+scenario-failures-*/
+tls-probe-*/
+smoke-*/
+tun-*/
+e2e-*/
+rep[0-9]*/
+.work/

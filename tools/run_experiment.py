@@ -26,6 +26,7 @@ import argparse
 import asyncio
 import json
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -162,13 +163,29 @@ def _params(config: ExperimentConfig, scheme: str) -> Any:
     )
 
 
-async def _fresh_lab(config: ExperimentConfig, scheme: str) -> Any:
+async def _fresh_lab(config: ExperimentConfig, scheme: str, work_root: Path) -> Any:
+    """Поднять стенд во временном каталоге внутри результатов прогона.
+
+    Каталог создаётся рядом с артефактами, а не в системном TEMP: иначе при
+    перенаправленном TEMP он попадал бы в рабочую директорию репозитория.
+    """
     from tests.lab import make_lab
 
-    tmp = Path(tempfile.mkdtemp(prefix=f"exp-{scheme}-"))
+    work_root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f"exp-{scheme}-", dir=work_root))
     lab = make_lab(tmp, _params(config, scheme))
     await lab.start()
     return lab
+
+
+async def _close_lab(lab: Any) -> None:
+    """Остановить стенд и убрать его рабочий каталог."""
+    from shutil import rmtree
+
+    tmp = getattr(lab, "tmp", None)
+    await lab.stop()
+    if tmp is not None:
+        rmtree(tmp, ignore_errors=True)
 
 
 def _within(current: list[int], previous: list[int], tolerance: float) -> bool:
@@ -298,10 +315,16 @@ async def run_lookup_series(
 
 
 async def run_holder_failure(
-    config: ExperimentConfig, sink: RawSink, *, run_id: str, scheme: str, index: int
+    config: ExperimentConfig,
+    sink: RawSink,
+    *,
+    run_id: str,
+    scheme: str,
+    index: int,
+    work_root: Path,
 ) -> None:
     """Инъекция отказа хранителя с проверкой чтения записи."""
-    lab = await _fresh_lab(config, scheme)
+    lab = await _fresh_lab(config, scheme, work_root)
     try:
         owner = lab.node(0)
         report = await owner.publish_self()
@@ -358,14 +381,20 @@ async def run_holder_failure(
             success=record is not None and valid,
         )
     finally:
-        await lab.stop()
+        await _close_lab(lab)
 
 
 async def run_relay_failure(
-    config: ExperimentConfig, sink: RawSink, *, run_id: str, scheme: str, index: int
+    config: ExperimentConfig,
+    sink: RawSink,
+    *,
+    run_id: str,
+    scheme: str,
+    index: int,
+    work_root: Path,
 ) -> None:
     """Инъекция отказа ретранслятора с проверкой восстановления доставки."""
-    lab = await _fresh_lab(config, scheme)
+    lab = await _fresh_lab(config, scheme, work_root)
     try:
         source = lab.node(0)
         target = lab.node(config.nodes - 1)
@@ -431,14 +460,20 @@ async def run_relay_failure(
             success=status == "delivered" and victim.short_id not in hops,
         )
     finally:
-        await lab.stop()
+        await _close_lab(lab)
 
 
 async def run_message_series(
-    config: ExperimentConfig, sink: RawSink, *, run_id: str, scheme: str, count: int
+    config: ExperimentConfig,
+    sink: RawSink,
+    *,
+    run_id: str,
+    scheme: str,
+    count: int,
+    work_root: Path,
 ) -> None:
-    """Серия передач сообщения по установленной сессии."""
-    lab = await _fresh_lab(config, scheme)
+    """Серия передач сообщений по установленной сессии."""
+    lab = await _fresh_lab(config, scheme, work_root)
     try:
         source = lab.node(0)
         target = lab.node(config.nodes - 1)
@@ -473,11 +508,11 @@ async def run_message_series(
                 attempts=record.attempts,
             )
     finally:
-        await lab.stop()
+        await _close_lab(lab)
 
 
 async def run_configuration(
-    config: ExperimentConfig, sink: RawSink, scheme: str
+    config: ExperimentConfig, sink: RawSink, scheme: str, work_root: Path
 ) -> dict[str, Any]:
     """Полный набор измерений для одной bootstrap-схемы."""
     summary: dict[str, Any] = {"scheme": scheme, "convergence": [], "lookups": {}}
@@ -486,7 +521,7 @@ async def run_configuration(
 
     for run_index in range(config.convergence_runs):
         run_id = f"{scheme}-conv{run_index}"
-        lab = await _fresh_lab(config, scheme)
+        lab = await _fresh_lab(config, scheme, work_root)
         try:
             convergence = await measure_convergence(lab, config)
             nondegeneracy = nondegeneracy_report(lab)
@@ -529,20 +564,35 @@ async def run_configuration(
                 encoding="utf-8",
             )
         finally:
-            await lab.stop()
+            await _close_lab(lab)
 
     for index in range(config.holder_failures):
         await run_holder_failure(
-            config, sink, run_id=f"{scheme}-holder{index}", scheme=scheme, index=index
+            config,
+            sink,
+            run_id=f"{scheme}-holder{index}",
+            scheme=scheme,
+            index=index,
+            work_root=work_root,
         )
 
     for index in range(config.relay_failures):
         await run_relay_failure(
-            config, sink, run_id=f"{scheme}-relay{index}", scheme=scheme, index=index
+            config,
+            sink,
+            run_id=f"{scheme}-relay{index}",
+            scheme=scheme,
+            index=index,
+            work_root=work_root,
         )
 
     await run_message_series(
-        config, sink, run_id=f"{scheme}-messages", scheme=scheme, count=config.messages
+        config,
+        sink,
+        run_id=f"{scheme}-messages",
+        scheme=scheme,
+        count=config.messages,
+        work_root=work_root,
     )
     return summary
 
@@ -561,12 +611,14 @@ async def run_experiment(
         "platform": platform.platform(),
         "python": sys.version,
     }
+    work_root = out_dir / ".work"
     summaries = []
     try:
         for scheme in config.schemes:
-            summaries.append(await run_configuration(config, raw, scheme))
+            summaries.append(await run_configuration(config, raw, scheme, work_root))
     finally:
         raw.close()
+        shutil.rmtree(work_root, ignore_errors=True)
     manifest["finished_at"] = time.time()
     manifest["duration_s"] = round(manifest["finished_at"] - manifest["started_at"], 3)
     manifest["summaries"] = summaries

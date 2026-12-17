@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 import sys
 import tempfile
 import time
@@ -324,7 +325,9 @@ async def run_scenario(out_dir: Path, *, nodes: int, scheme: str = "star") -> di
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     log = EventLog(out_dir / "events.jsonl")
-    tmp = Path(tempfile.mkdtemp(prefix="scenario-failures-"))
+    work_root = out_dir / ".work"
+    work_root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="scenario-failures-", dir=work_root))
     manifest = {
         "scenario": "failures",
         "started_at": time.time(),
@@ -356,6 +359,7 @@ async def run_scenario(out_dir: Path, *, nodes: int, scheme: str = "star") -> di
         checks.append(await scenario_relay_failure(lab, log, n=nodes))
     finally:
         await lab.stop()
+        shutil.rmtree(work_root, ignore_errors=True)
         log.emit("lab.stopped")
         log.close()
 
