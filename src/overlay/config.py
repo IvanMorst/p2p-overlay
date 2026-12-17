@@ -67,6 +67,8 @@ class NodeConfig:
     connect_timeout_seconds: float = 5.0
     request_timeout_seconds: float = 5.0
     handshake_timeout_seconds: float = 10.0
+    # Предельное время дочитывания начатого кадра (заголовок или payload).
+    frame_assembly_timeout_seconds: float = 30.0
     max_frame_payload: int = 65_536
     bootstrap_peers: tuple[PeerAddress, ...] = ()
 
@@ -162,6 +164,9 @@ class NodeConfig:
             connect_timeout_seconds=float(net.get("connect_timeout_seconds", 5.0)),
             request_timeout_seconds=float(net.get("request_timeout_seconds", 5.0)),
             handshake_timeout_seconds=float(net.get("handshake_timeout_seconds", 10.0)),
+            frame_assembly_timeout_seconds=float(
+                net.get("frame_assembly_timeout_seconds", 30.0)
+            ),
             max_frame_payload=int(net.get("max_frame_payload", 65_536)),
             bootstrap_peers=tuple(peers),
             k_bucket_size=int(dht.get("k_bucket_size", 3)),
@@ -232,6 +237,8 @@ class NodeConfig:
             raise ConfigError("republish_fraction must be in (0, 0.5]")
         if self.refresh_interval_seconds <= 0:
             raise ConfigError("refresh_interval_seconds must be > 0")
+        if self.frame_assembly_timeout_seconds <= 0:
+            raise ConfigError("frame_assembly_timeout_seconds must be > 0")
         if self.max_frame_payload > 65_536:
             raise ConfigError("max_frame_payload must be <= 65536")
         if self.max_message_bytes > self.max_frame_payload:

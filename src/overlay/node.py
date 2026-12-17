@@ -170,6 +170,7 @@ class Node:
             ssl_context=self.security.server_context(),
             handshake_timeout=self.config.handshake_timeout_seconds,
             request_timeout=self.config.request_timeout_seconds,
+            frame_assembly_timeout=self.config.frame_assembly_timeout_seconds,
         )
         sockets = self._server.sockets
         if sockets:

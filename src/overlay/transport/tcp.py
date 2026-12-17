@@ -14,6 +14,7 @@ import contextlib
 import logging
 import secrets
 import ssl
+import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ from .frame import (
     BadVersion,
     ErrorCode,
     Frame,
+    FrameAssemblyTimeout,
     FrameError,
     FrameHeader,
     MsgType,
@@ -42,11 +44,42 @@ _READ_SIZE = 65_536
 _MAX_BUFFER = HEADER_SIZE + MAX_FRAME_PAYLOAD
 
 
+@dataclass(slots=True)
+class PartialFrame:
+    """Недособранный кадр: что уже получено и чего не хватает."""
+
+    started_at: float
+    received: int
+    expected: int | None
+    msg_type: int | None = None
+    request_id: bytes | None = None
+
+    @property
+    def missing(self) -> int | None:
+        return None if self.expected is None else max(0, self.expected - self.received)
+
+    def describe(self) -> str:
+        """Диагностическое описание незавершённого кадра для журнала."""
+        parts = [
+            f"stage={'header' if self.expected is None else 'payload'}",
+            f"received={self.received}",
+        ]
+        if self.expected is not None:
+            parts.extend((f"expected={self.expected}", f"missing={self.missing}"))
+        if self.msg_type is not None:
+            parts.append(f"type=0x{self.msg_type:02x}")
+        if self.request_id is not None:
+            parts.append(f"request_id={self.request_id.hex()}")
+        parts.append(f"waiting={time.monotonic() - self.started_at:.3f}s")
+        return " ".join(parts)
+
+
 class StreamDecoder:
     """Инкрементальный декодер кадров поверх TCP-потока."""
 
     def __init__(self) -> None:
         self._buf = bytearray()
+        self._partial_since: float | None = None
 
     def feed(self, chunk: bytes) -> list[Frame]:
         """Добавить байты и вернуть все полностью собранные кадры.
@@ -54,6 +87,8 @@ class StreamDecoder:
         Частичный заголовок и частичный payload остаются в буфере. Значение
         ``payload_length`` проверяется до выделения памяти под payload.
         """
+        if not self._buf:
+            self._partial_since = time.monotonic()
         self._buf.extend(chunk)
         frames: list[Frame] = []
         while True:
@@ -90,6 +125,27 @@ class StreamDecoder:
     def buffered(self) -> int:
         return len(self._buf)
 
+    @property
+    def partial(self) -> PartialFrame | None:
+        """Незавершённый кадр либо ``None``, если буфер пуст."""
+        if not self._buf:
+            self._partial_since = None
+            return None
+        if self._partial_since is None:
+            self._partial_since = time.monotonic()
+        if len(self._buf) < HEADER_SIZE:
+            return PartialFrame(
+                started_at=self._partial_since, received=len(self._buf), expected=None
+            )
+        header = FrameHeader.unpack(bytes(self._buf[:HEADER_SIZE]))
+        return PartialFrame(
+            started_at=self._partial_since,
+            received=len(self._buf),
+            expected=HEADER_SIZE + header.payload_length,
+            msg_type=header.type,
+            request_id=header.request_id,
+        )
+
 
 @dataclass(slots=True)
 class PendingRequest:
@@ -109,11 +165,13 @@ class Connection:
         *,
         inbound: bool = False,
         request_timeout: float = 5.0,
+        frame_assembly_timeout: float = 30.0,
     ) -> None:
         self.reader = reader
         self.writer = writer
         self.inbound = inbound
         self.request_timeout = request_timeout
+        self.frame_assembly_timeout = frame_assembly_timeout
         self.decoder = StreamDecoder()
         self.session_id = secrets.token_bytes(16)
         self._pending: dict[bytes, PendingRequest] = {}
@@ -124,6 +182,8 @@ class Connection:
         self._seen_requests: set[bytes] = set()
         self._seen_order: deque[bytes] = deque(maxlen=65_536)
         self.replays_rejected = 0
+        self.frame_timeouts = 0
+        self.partial_frames_dropped = 0
         self.frames_in = 0
         self.frames_out = 0
 
@@ -183,17 +243,51 @@ class Connection:
         """Дождаться закрытия соединения (с любой стороны)."""
         await self._closed.wait()
 
+    async def _read_chunk(self) -> bytes:
+        """Прочитать очередную порцию, ограничив ожидание недобранного кадра.
+
+        Пока кадр не начат, чтение блокируется без ограничения по времени.
+        Как только в буфере есть заголовок или часть payload, на дочитывание
+        отводится ``frame_assembly_timeout``: иначе недописанный кадр держал бы
+        соединение бесконечно.
+        """
+        partial = self.decoder.partial
+        if partial is None:
+            return await self.reader.read(_READ_SIZE)
+        remaining = self.frame_assembly_timeout - (time.monotonic() - partial.started_at)
+        if remaining <= 0:
+            raise FrameAssemblyTimeout(partial.describe())
+        try:
+            return await asyncio.wait_for(self.reader.read(_READ_SIZE), timeout=remaining)
+        except TimeoutError as e:
+            raise FrameAssemblyTimeout(partial.describe()) from e
+
     async def _read_loop(self) -> None:
         try:
             while not self._closed.is_set():
-                chunk = await self.reader.read(_READ_SIZE)
+                chunk = await self._read_chunk()
                 if not chunk:
+                    partial = self.decoder.partial
+                    if partial is not None:
+                        self.partial_frames_dropped += 1
+                        log.warning(
+                            "peer %s closed the connection in the middle of a frame: %s",
+                            self.peer_address,
+                            partial.describe(),
+                        )
                     break
                 for frame in self.decoder.feed(chunk):
                     self.frames_in += 1
                     await self._dispatch(frame)
         except asyncio.CancelledError:
             raise
+        except FrameAssemblyTimeout as e:
+            # Недописанный кадр не дочитан за отведённое время: соединение
+            # закрывается, узел продолжает работу.
+            self.frame_timeouts += 1
+            log.warning(
+                "frame assembly timeout from %s: %s", self.peer_address, e
+            )
         except FrameError as e:
             # Нарушение кадрирования: соединение закрывается, узел продолжает работу.
             log.warning("frame error from %s: %s", self.peer_address, e)
@@ -367,11 +461,18 @@ async def serve(
     ssl_context: ssl.SSLContext | None = None,
     handshake_timeout: float = 10.0,
     request_timeout: float = 5.0,
+    frame_assembly_timeout: float = 30.0,
 ) -> asyncio.Server:
     """Поднять TCP-сервер; для каждого соединения вызывается ``handler``."""
 
     async def _on_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        conn = Connection(reader, writer, inbound=True, request_timeout=request_timeout)
+        conn = Connection(
+            reader,
+            writer,
+            inbound=True,
+            request_timeout=request_timeout,
+            frame_assembly_timeout=frame_assembly_timeout,
+        )
         conn.start()
         try:
             await handler(conn)
@@ -397,6 +498,7 @@ async def connect(
     handshake_timeout: float = 10.0,
     timeout: float = 5.0,
     request_timeout: float = 5.0,
+    frame_assembly_timeout: float = 30.0,
 ) -> Connection:
     """Установить TCP-соединение (при необходимости с TLS-рукопожатием)."""
     kwargs: dict[str, Any] = {}
@@ -407,6 +509,12 @@ async def connect(
     reader, writer = await asyncio.wait_for(
         asyncio.open_connection(host=host, port=port, **kwargs), timeout=timeout
     )
-    conn = Connection(reader, writer, inbound=False, request_timeout=request_timeout)
+    conn = Connection(
+        reader,
+        writer,
+        inbound=False,
+        request_timeout=request_timeout,
+        frame_assembly_timeout=frame_assembly_timeout,
+    )
     conn.start()
     return conn

@@ -13,6 +13,7 @@ from .frame import (
     BadVersion,
     ErrorCode,
     Frame,
+    FrameAssemblyTimeout,
     FrameError,
     FrameHeader,
     MsgType,
@@ -20,7 +21,14 @@ from .frame import (
     ShortHeader,
     short_node_id,
 )
-from .tcp import Connection, ConnectionHandler, StreamDecoder, connect, serve
+from .tcp import (
+    Connection,
+    ConnectionHandler,
+    PartialFrame,
+    StreamDecoder,
+    connect,
+    serve,
+)
 
 __all__ = [
     "FLAG_ERROR",
@@ -35,9 +43,11 @@ __all__ = [
     "ConnectionHandler",
     "ErrorCode",
     "Frame",
+    "FrameAssemblyTimeout",
     "FrameError",
     "FrameHeader",
     "MsgType",
+    "PartialFrame",
     "PayloadTooLarge",
     "ShortHeader",
     "StreamDecoder",

@@ -81,6 +81,14 @@ class ShortHeader(FrameError):
     pass
 
 
+class FrameAssemblyTimeout(FrameError):
+    """Кадр не был дочитан за отведённое время.
+
+    Недописанный кадр не должен держать соединение бесконечно: приём
+    ограничен по времени, а причина отказа описывается диагностически.
+    """
+
+
 @dataclass(slots=True)
 class FrameHeader:
     version: int

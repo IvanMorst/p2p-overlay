@@ -225,6 +225,7 @@ class PeerManager:
                 handshake_timeout=self._config.handshake_timeout_seconds,
                 timeout=self._config.connect_timeout_seconds,
                 request_timeout=self._config.request_timeout_seconds,
+                frame_assembly_timeout=self._config.frame_assembly_timeout_seconds,
             )
             contact = await self._handshake(conn, expected=expected_node_id)
             self._connections[contact.node_id] = conn
@@ -244,6 +245,7 @@ class PeerManager:
                 handshake_timeout=self._config.handshake_timeout_seconds,
                 timeout=self._config.connect_timeout_seconds,
                 request_timeout=self._config.request_timeout_seconds,
+                frame_assembly_timeout=self._config.frame_assembly_timeout_seconds,
             )
             await self._handshake(conn, expected=expected_node_id)
             return conn

@@ -1,0 +1,16 @@
+Этап 1: диагностика обрыва посередине кадра и предел дочитывания
+
+* transport/frame.py: FrameAssemblyTimeout — отдельный класс ошибки для
+  недобранного кадра;
+* transport/tcp.py: StreamDecoder.partial возвращает PartialFrame с этапом
+  (header/payload), числом полученных и ожидаемых байт, типом, request_id и
+  временем ожидания; при обрыве соединения посередине кадра это пишется в
+  журнал, а не теряется молча;
+* Connection._read_chunk ограничивает ожидание окончания начатого кадра
+  параметром frame_assembly_timeout_seconds: недописанный кадр больше не
+  держит соединение бесконечно; счётчики frame_timeouts и
+  partial_frames_dropped видны в состоянии узла;
+* config: frame_assembly_timeout_seconds с валидацией, прокинут в serve/connect;
+* tests/negative/test_partial_frame.py: 8 тестов — диагностика частичного
+  заголовка и payload, обрыв посередине кадра, срабатывание предела ожидания,
+  отсутствие ложных срабатываний на полных кадрах.
