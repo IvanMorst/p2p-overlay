@@ -1,0 +1,114 @@
+{
+  "started_at": 1797511294.6278048,
+  "time_base": "unix epoch, секунды; длительности в секундах",
+  "config": {
+    "nodes": 13,
+    "schemes": [
+      "star",
+      "ring"
+    ],
+    "k": 3,
+    "alpha": 3,
+    "replication_factor": 3,
+    "store_success_acks": 2,
+    "relays": 2,
+    "record_ttl_seconds": 180,
+    "refresh_interval_seconds": 60,
+    "request_timeout": 2.0,
+    "connect_timeout": 2.0,
+    "seed": 1,
+    "convergence_runs": 5,
+    "lookups": 30,
+    "holder_failures": 5,
+    "relay_failures": 5,
+    "messages": 30,
+    "convergence_threshold": 0.95,
+    "convergence_tolerance": 0.1
+  },
+  "code": {
+    "commit": "4bb481e5fb78a7c886d1766863caf84e1551bf41",
+    "dirty": "yes"
+  },
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.13.1 (tags/v3.13.1:0671451, Dec  3 2024, 19:06:28) [MSC v.1942 64 bit (AMD64)]",
+  "finished_at": 1797511395.2166212,
+  "duration_s": 100.589,
+  "summaries": [
+    {
+      "scheme": "star",
+      "convergence": [
+        0.354156,
+        0.571505,
+        0.563055,
+        0.355462,
+        0.404521
+      ],
+      "lookups": {
+        "performed": 30,
+        "success": 30,
+        "with_intermediate": 30,
+        "success_rate": 1.0
+      },
+      "nondegeneracy": {
+        "n": 13,
+        "contacts": [
+          7,
+          8,
+          9,
+          9,
+          8,
+          8,
+          9,
+          8,
+          8,
+          7,
+          8,
+          6,
+          7
+        ],
+        "max_contacts": 9,
+        "nodes_below_n_minus_1": 13,
+        "share_below_n_minus_1": 1.0,
+        "full_catalog_present": false
+      }
+    },
+    {
+      "scheme": "ring",
+      "convergence": [
+        0.618201,
+        0.643401,
+        0.392002,
+        0.349031,
+        0.520915
+      ],
+      "lookups": {
+        "performed": 30,
+        "success": 30,
+        "with_intermediate": 30,
+        "success_rate": 1.0
+      },
+      "nondegeneracy": {
+        "n": 13,
+        "contacts": [
+          8,
+          9,
+          6,
+          8,
+          8,
+          8,
+          8,
+          8,
+          9,
+          8,
+          8,
+          9,
+          8
+        ],
+        "max_contacts": 9,
+        "nodes_below_n_minus_1": 13,
+        "share_below_n_minus_1": 1.0,
+        "full_catalog_present": false
+      }
+    }
+  ]
+}

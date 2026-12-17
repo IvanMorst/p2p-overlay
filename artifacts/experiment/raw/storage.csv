@@ -1,0 +1,11 @@
+ts,run_id,scheme,index,key,publish_acks,replicas,publish_success,holders_before,stopped_holder,read_after_failure,record_valid,latency_s,success
+1797511306.698865,star-holder0,star,0,d10c26ac01ef,3,3,True,5,82c4321a838c,True,True,2.006505,True
+1797511307.779605,star-holder1,star,1,a02d7fc70ddd,3,3,True,5,cd900dc1d2b2,True,True,0.016121,True
+1797511308.963945,star-holder2,star,2,23420e23344b,3,3,True,5,da4fcafa022b,True,True,0.015053,True
+1797511311.940323,star-holder3,star,3,5271f584a757,3,3,True,5,5ac598af40a4,True,True,2.011636,True
+1797511315.231011,star-holder4,star,4,f4b5755a2036,3,3,True,4,b5b8fb46a9cc,True,True,2.006175,True
+1797511362.253639,ring-holder0,ring,0,d8d6ffd646d0,3,3,True,4,c0cf36052212,True,True,2.004191,True
+1797511363.330343,ring-holder1,ring,1,ac06fbd5376f,3,3,True,5,5da2e1d0cecb,True,True,0.010312,True
+1797511364.29962,ring-holder2,ring,2,f2b35f9254e1,3,3,True,4,622d49f8b6c0,True,True,0.006858,True
+1797511365.443355,ring-holder3,ring,3,d3241b8aa376,3,3,True,5,3ce52b5c0988,True,True,0.002203,True
+1797511366.503184,ring-holder4,ring,4,e721975b6a50,3,3,True,5,33392b40cdea,True,True,0.007036,True

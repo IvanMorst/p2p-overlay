@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from pathlib import Path
 
 import pytest
@@ -146,6 +147,59 @@ async def test_probe_writes_verifiable_dump(tmp_path: Path) -> None:
     pcap = Path(str(results["pcap"]))
     assert pcap.exists()
     assert (tmp_path / "dump" / "report.json").exists()
+
+
+async def test_tampered_handshake_record_is_rejected(tls_lab: Lab) -> None:
+    """Изменение поля handshake (в том числе ephemeral key) ломает рукопожатие."""
+    server = tls_lab.node(0)
+    client = tls_lab.node(1)
+
+    # Собираем настоящий ClientHello на перехвате.
+    client.peers.forget(server.node_id)
+    await asyncio.sleep(0)
+    from tests.proxy import RecordingProxy
+
+    proxy = RecordingProxy(target_host="127.0.0.1", target_port=server.bound_port)
+    await proxy.start()
+    try:
+        conn = await client.peers.dial(
+            type(client.peers.local_contact)(
+                node_id=server.node_id,
+                public_key_der=server.identity.public_key_der,
+                host="127.0.0.1",
+                port=proxy.port,
+            )
+        )
+        await conn.close()
+    finally:
+        await proxy.stop()
+
+    handshake = bytes(proxy.client_to_server)
+    assert handshake, "не удалось перехватить рукопожатие"
+    tampered = bytearray(handshake)
+    # Портим последний байт ClientHello: содержимое рукопожатия изменено.
+    tampered[len(handshake) - 1] ^= 0xFF
+
+    reader, writer = await asyncio.open_connection("127.0.0.1", server.bound_port)
+    try:
+        writer.write(bytes(tampered))
+        await writer.drain()
+        try:
+            response = await asyncio.wait_for(reader.read(4096), timeout=1.0)
+        except (TimeoutError, asyncio.IncompleteReadError):
+            response = b""
+        # Сервер либо закрывает соединение, либо присылает alert (0x15),
+        # но не продолжает рукопожатие.
+        assert response == b"" or response[0] == 0x15, (
+            f"сервер принял изменённое рукопожатие: {response[:1].hex()}"
+        )
+    finally:
+        writer.close()
+        with contextlib.suppress(Exception):
+            await writer.wait_closed()
+
+    # Узел продолжает обслуживать честные соединения.
+    assert await client.rpc.ping(server.peers.local_contact) is True
 
 
 async def test_tls_sessions_do_not_reuse_session_keys(tls_lab: Lab) -> None:
