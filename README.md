@@ -29,11 +29,26 @@ Kademlia DHT, многопереходным туннелем, аутентиф�
 
 ## Установка
 
-```bash
+```powershell
+cd "C:\Users\Ivan Morst\Desktop\DeekKR\python"
+
+# 1. виртуальное окружение (один раз)
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+.\.venv\Scripts\activate
+
+# 2. зависимости (нужны один раз; если окружение уже собрано, шаг пропускается)
 pip install -e ".[dev]"
 ```
+
+Если команда `python` не найдена, запускайте интерпретатор по полному пути
+(`C:\Python313\python.exe -m venv .venv`) или используйте `py -3 -m venv .venv`.
+Команды `source .venv/bin/activate` — для Linux и macOS; в PowerShell активация
+делается как `.\.venv\Scripts\activate`.
+
+Если `pip install -e ".[dev]"` долго молчит: он обращается к индексу пакетов в
+сети. Проверьте сеть командой `pip install -e ".[dev]" -v --timeout 15`; если
+зависимости уже установлены (это видно по работающим `pytest` и `overlay --help`),
+шаг можно пропустить — проект установлен в режиме разработки.
 
 Проверка установки:
 

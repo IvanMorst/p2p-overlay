@@ -13,7 +13,7 @@ from pathlib import Path
 async def test_failure_scenario_passes_all_checks(tmp_path: Path) -> None:
     from tools.scenario_failures import run_scenario
 
-    report = await run_scenario(tmp_path / "scenario", nodes=7)
+    report = await run_scenario(tmp_path / "scenario", nodes=9)
 
     assert report["all_passed"], report["checks"]
     checks = {item["check"]: item for item in report["checks"]}
@@ -45,7 +45,7 @@ async def test_failure_scenario_writes_raw_artifacts(tmp_path: Path) -> None:
     from tools.scenario_failures import run_scenario
 
     out = tmp_path / "artifacts"
-    report = await run_scenario(out, nodes=7)
+    report = await run_scenario(out, nodes=9)
 
     report_path = out / "report.json"
     events_path = out / "events.jsonl"
@@ -82,7 +82,7 @@ async def test_failure_scenario_rejects_small_stand(tmp_path: Path) -> None:
 
     from tools.scenario_failures import run_scenario
 
-    with pytest.raises(ValueError, match="не менее 7 узлов"):
+    with pytest.raises(ValueError, match="не менее 8 узлов"):
         await run_scenario(tmp_path / "small", nodes=4)
 
 
@@ -90,8 +90,8 @@ async def test_failure_scenario_is_reproducible(tmp_path: Path) -> None:
     """Один и тот же сценарий проходит дважды без ручных правок."""
     from tools.scenario_failures import run_scenario
 
-    first = await run_scenario(tmp_path / "run1", nodes=7)
-    second = await run_scenario(tmp_path / "run2", nodes=7)
+    first = await run_scenario(tmp_path / "run1", nodes=9)
+    second = await run_scenario(tmp_path / "run2", nodes=9)
 
     assert first["all_passed"] and second["all_passed"]
     assert {item["check"] for item in first["checks"]} == {
