@@ -1,0 +1,228 @@
+{
+  "steps": [
+    {
+      "step": "security",
+      "passed": true,
+      "mode": "tls13",
+      "tls": true,
+      "min_version": "TLSv1.3",
+      "mutual": true,
+      "verify_mode": "CERT_REQUIRED",
+      "zero_rtt": false,
+      "ca": "C:\\Users\\Ivan Morst\\Desktop\\DeekKR\\python\\artifacts\\demo\\.work\\demo-jqddcmi6\\pki\\ca.pem",
+      "certificate": "C:\\Users\\Ivan Morst\\Desktop\\DeekKR\\python\\artifacts\\demo\\.work\\demo-jqddcmi6\\node0\\identity\\tls-cert.pem",
+      "verified_peers": 4,
+      "rejected_peers": 0
+    },
+    {
+      "step": "identity",
+      "passed": true,
+      "derived": true,
+      "key_substitution_rejected": true,
+      "error": "stored NodeID does not match the stored private key"
+    },
+    {
+      "step": "routing",
+      "passed": true,
+      "contacts": [
+        11,
+        5,
+        8,
+        8,
+        12,
+        5,
+        5,
+        10,
+        8,
+        9,
+        8,
+        7,
+        8
+      ],
+      "total": 13,
+      "below_n_minus_1": 12,
+      "share_below_n_minus_1": 0.9231,
+      "occupied_buckets": 4
+    },
+    {
+      "step": "lookup",
+      "passed": true,
+      "target_found": true,
+      "used_intermediate": true,
+      "iterations": 2,
+      "rpc_count": 4,
+      "duration_s": 0.020104
+    },
+    {
+      "step": "storage",
+      "passed": true,
+      "acks": 3,
+      "replicas": 3,
+      "holders": 3,
+      "record_found": true,
+      "signature_valid": true,
+      "owner": 0,
+      "reader": 1
+    },
+    {
+      "step": "holder_failure",
+      "passed": true,
+      "stopped": "c14335722351",
+      "holders_before": 4,
+      "holders_after": 4,
+      "record_found": true,
+      "signature_valid": true
+    },
+    {
+      "step": "tunnel",
+      "passed": true,
+      "hops": [
+        "b7ae5e57e77a",
+        "7312db779d24",
+        "ffe4e48f089d",
+        "685c86b54b61"
+      ],
+      "relays": 2,
+      "build_s": 2.022503,
+      "selection_log": [
+        {
+          "node_id": "685c86b54b61f3d3ccf9a5bb4ed936da2aaf4573eec84e1474d73f053ce96ee3",
+          "short_id": "685c86b54b61",
+          "selected": false,
+          "reason": "получатель"
+        },
+        {
+          "node_id": "ab05d374c94a8cc471242f578bda240994435c1e59cb8ca28365f49fb7597e90",
+          "short_id": "ab05d374c94a",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "a524d18ce65fdc70c310289976b6c72c84f26d76f4d735a729ee9cb15157f7d4",
+          "short_id": "a524d18ce65f",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "8a275628685257963f8c66d683acff878e720f5af3df24239eebff6b5a0a74fc",
+          "short_id": "8a2756286852",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "95bb6154809c22a587b84e552e0e9a2b7ae4b6e9e4eb2b67a6d7722b588c2039",
+          "short_id": "95bb6154809c",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "85c0ad291ba7f02ae93f47ff238baaf1d5babaf98a78e216d2a1aa7f8541194c",
+          "short_id": "85c0ad291ba7",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "c14335722351891c3e31de0c52be14b79dd43a8a8c3c2d2df73ee9941bc19195",
+          "short_id": "c14335722351",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "ee533183503c8a95161045b68632552d799b47ca487ee6785acf343d29b1a91a",
+          "short_id": "ee533183503c",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "ffe4e48f089db9c7333388b2093d34fada52691ad4b7d118a2ad2361ddc38d97",
+          "short_id": "ffe4e48f089d",
+          "selected": true,
+          "reason": "выбран"
+        },
+        {
+          "node_id": "072e8b80efe3f3b6e575ec1e5fbed5b8d337e6bcc3ea29665f1aff0d3471dab0",
+          "short_id": "072e8b80efe3",
+          "selected": false,
+          "reason": "не выбран случайной выборкой"
+        },
+        {
+          "node_id": "7312db779d2402f004d4819f6b67a71c2fdea2bb3bb78ca57f462c7728dfcb24",
+          "short_id": "7312db779d24",
+          "selected": true,
+          "reason": "выбран"
+        }
+      ]
+    },
+    {
+      "step": "message",
+      "passed": true,
+      "first_status": "delivered",
+      "repeat_status": "duplicate",
+      "latency_s": 0.00457,
+      "hops": [
+        "b7ae5e57e77a",
+        "7312db779d24",
+        "ffe4e48f089d",
+        "685c86b54b61"
+      ],
+      "received_once": 0
+    },
+    {
+      "step": "confidentiality",
+      "passed": true,
+      "delivered": "delivered",
+      "packets": 3,
+      "bytes": 3936,
+      "application_records": 6,
+      "phrase_in_capture": false,
+      "record_types": [
+        20,
+        22,
+        23
+      ]
+    },
+    {
+      "step": "relay_failure",
+      "passed": true,
+      "delivered": true,
+      "stopped": "8a2756286852",
+      "new_hops": [
+        "ee533183503c",
+        "7312db779d24",
+        "685c86b54b61",
+        "ffe4e48f089d"
+      ],
+      "victim_absent": true,
+      "rebuilds": 1,
+      "recovery_s": 6.05895,
+      "error": null
+    },
+    {
+      "step": "receiver_failure",
+      "passed": true,
+      "status": "failed",
+      "error": "TunnelError: cannot build tunnel to 85c0ad291ba7: build rejected at hop #3: next hop failed: remote error code=12 detail='next hop 85c0ad291ba7 did not confirm: '",
+      "hops": [],
+      "failed_in_history": true
+    },
+    {
+      "step": "negatives",
+      "passed": true,
+      "first_accepted": true,
+      "replay_rejected": true,
+      "other_scope_accepted": true
+    }
+  ],
+  "artifacts": [
+    "artifacts\\demo\\capture.pcap"
+  ],
+  "started_at": 1797531865.1527984,
+  "nodes": 13,
+  "tunnel_source": 0,
+  "tunnel_target": 1,
+  "finished_at": 1797531886.390094,
+  "passed": 12,
+  "total": 12,
+  "skipped": 0,
+  "all_passed": true
+}
