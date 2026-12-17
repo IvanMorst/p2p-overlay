@@ -86,7 +86,7 @@
 | Ограничение кадра | Завышенный `payload_length` отклонён до выделения буфера | да | `test_frame_limits.py::test_payload_length_rejected_before_allocation` |
 | Идентичность | Подмена ключа или `NodeID` приводит к отказу | да | `test_identity_mismatch.py`, `test_tls_binding.py` |
 | DHT | Цель, отсутствующая в таблице инициатора, найдена через промежуточный узел | да | `test_dht_lookup.py`, `raw/lookup.jsonl` |
-| Невырожденность | Выполнены критерии раздела 6 | да | `analysis/summary.md` (100% узлов ниже `N-1`) |
+| Невырожденность | Выполнены критерии раздела 6 | да | `analysis/summary.md` (не менее 92 % узлов ниже `N−1`, в 9 из 10 запусков — 100 %) |
 | Хранение | Запись на трёх узлах и найдена после отказа хранителя | да | `test_dht_storage.py`, `scenario_failures.py` |
 | Запись | Недействительная подпись, истёкший TTL, откат версии отклонены | да | `test_record.py`, `test_storage.py` |
 | Конфиденциальность | В перехвате нет открытого прикладного текста | да | `artifacts/tls-dump/capture.pcap`, `tools/tls_probe.py` |

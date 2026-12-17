@@ -280,7 +280,19 @@ async def _cmd_history(args: argparse.Namespace) -> int:
 
 
 async def _cmd_send(args: argparse.Namespace) -> int:
-    response = await _call(args, "send", node_id=args.to, text=args.message)
+    message_id: bytes | None = None
+    if args.message_id:
+        try:
+            message_id = bytes.fromhex(args.message_id)
+        except ValueError:
+            print("message-id должен быть hex-строкой", file=sys.stderr)
+            return 2
+        if len(message_id) != 16:
+            print("message-id должен быть 16 байтами (32 hex-символа)", file=sys.stderr)
+            return 2
+    response = await _call(
+        args, "send", node_id=args.to, text=args.message, message_id=message_id
+    )
     message = response["message"]
     _write_json(args.json, response)
     print(
@@ -396,6 +408,12 @@ def build_parser() -> argparse.ArgumentParser:
     common(p_send)
     p_send.add_argument("--to", required=True, help="NodeID получателя в hex")
     p_send.add_argument("--message", required=True, help="текст сообщения")
+    p_send.add_argument(
+        "--message-id",
+        default=None,
+        help="16 байт в hex: повторить ранее отправленное сообщение "
+        "(проверка дедупликации в новом туннеле)",
+    )
     p_send.add_argument("--json", default=None)
     p_send.set_defaults(func=_cmd_send)
 

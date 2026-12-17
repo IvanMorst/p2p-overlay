@@ -223,7 +223,9 @@ def build_summary(rows: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
             "наблюдений": len(contacts),
             "минимум_контактов": min(contacts) if contacts else None,
             "максимум_контактов": max(contacts) if contacts else None,
-            "худшая_доля_узлов_ниже_N_minus_1": max(shares) if shares else None,
+            # Худшая доля — это минимум по прогонам: именно он проверяется
+            # против порога 80 %.
+            "худшая_доля_узлов_ниже_N_minus_1": min(shares) if shares else None,
             "критерий_выполнен": all(share >= 0.8 for share in shares) if shares else None,
         },
     }

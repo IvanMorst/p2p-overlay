@@ -518,6 +518,8 @@ async def run_configuration(
     summary: dict[str, Any] = {"scheme": scheme, "convergence": [], "lookups": {}}
     lookups_per_run = max(1, config.lookups // max(1, config.convergence_runs))
     lookup_totals = {"performed": 0, "success": 0, "with_intermediate": 0}
+    worst_share = 1.0
+    best_max_contacts = 0
 
     for run_index in range(config.convergence_runs):
         run_id = f"{scheme}-conv{run_index}"
@@ -554,10 +556,16 @@ async def run_configuration(
                 lookup_totals["success"] / max(1, lookup_totals["performed"]), 4
             )
             summary["lookups"] = dict(lookup_totals)
+            worst_share = min(worst_share, float(nondegeneracy["share_below_n_minus_1"]))
+            best_max_contacts = max(best_max_contacts, int(nondegeneracy["max_contacts"]))
+            # Агрегат по всем прогонам сходимости, а не по последнему: иначе
+            # manifest.json расходится с analysis/summary.md.
             summary["nondegeneracy"] = {
-                key: value
-                for key, value in nondegeneracy.items()
-                if key != "buckets"
+                "runs": run_index + 1,
+                "max_contacts_worst": best_max_contacts,
+                "worst_share_below_n_minus_1": round(worst_share, 4),
+                "criterion_met": worst_share >= 0.8,
+                "buckets_file": f"buckets-{scheme}-run{run_index}.json",
             }
             (Path(sink.directory) / f"buckets-{scheme}-run{run_index}.json").write_text(
                 json.dumps(nondegeneracy["buckets"], indent=2, ensure_ascii=False),

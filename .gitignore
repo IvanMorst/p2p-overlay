@@ -13,15 +13,19 @@ env/
 
 # Тесты и покрытие
 .pytest_cache/
+.pytest-tmp*/
 .coverage
 htmlcov/
+pytest-of-*/
+.tmptests/
+tests/_pytest_tmp/
 
 # IDE
 .idea/
 .vscode/
 *.swp
 
-# Состояние узлов и результаты экспериментов
+# Состояние узлов и результаты прогонов стенда
 state/
 results/
 *.log
@@ -36,16 +40,11 @@ identity.json
 .DS_Store
 Thumbs.db
 
-# Временные каталоги прогонов тестов
-pytest-of-*/
-.tmptests/
-tests/_pytest_tmp/
-
 # Служебный файл сообщения коммита
 .git-commit-msg
 
-# Временные каталоги стендов (создаются в рабочей директории, если TEMP
-# перенаправлен внутрь неё)
+# Временные каталоги стендов: создаются в рабочей директории, если TEMP
+# перенаправлен внутрь неё
 exp-star-*/
 exp-ring-*/
 lab*/

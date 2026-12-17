@@ -54,8 +54,8 @@ bootstrap_peers = [{peers}]
 [dht]
 k_bucket_size = {k}
 alpha = {alpha}
-replication_factor = 3
-store_success_acks = 2
+replication_factor = {replication}
+store_success_acks = {acks}
 record_ttl_seconds = {ttl}
 refresh_interval_seconds = {refresh}
 republish_fraction = 0.5
@@ -119,6 +119,8 @@ def write_configs(args: argparse.Namespace, run_dir: Path) -> list[Path]:
             node_id_bits=args.node_id_bits,
             k=args.k,
             alpha=args.alpha,
+            replication=args.replication,
+            acks=args.store_acks,
             ttl=args.ttl,
             refresh=args.refresh,
             relays=args.relays,
@@ -177,6 +179,14 @@ def start_nodes(configs: list[Path], run_dir: Path) -> list[subprocess.Popen[byt
             cwd=str(ROOT),
         )
         processes.append(process)
+    # Карта «узел -> PID»: позволяет останавливать отдельные узлы одной
+    # командой при демонстрации отказов, не трогая остальной стенд.
+    pids = {f"node{index}": process.pid for index, process in enumerate(processes)}
+    pids_dir = run_dir / "pids"
+    pids_dir.mkdir(parents=True, exist_ok=True)
+    (pids_dir / "pids.json").write_text(
+        json.dumps(pids, indent=2), encoding="utf-8"
+    )
     return processes
 
 
@@ -339,6 +349,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--control-base", type=int, default=9100)
     parser.add_argument("--k", type=int, default=3)
     parser.add_argument("--alpha", type=int, default=3)
+    parser.add_argument(
+        "--replication",
+        type=int,
+        default=3,
+        help="R: число хранителей записи (пункт 7 меню возмущений)",
+    )
+    parser.add_argument(
+        "--store-acks",
+        type=int,
+        default=None,
+        help="кворум подтверждений STORE; по умолчанию большинство из R",
+    )
     parser.add_argument("--relays", type=int, default=2)
     parser.add_argument("--node-id-bits", type=int, default=256)
     parser.add_argument("--ttl", type=int, default=180)
@@ -356,6 +378,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.store_acks is None:
+        # Кворум — большинство хранителей, не менее двух при R >= 2.
+        args.store_acks = min(args.replication, max(2, args.replication // 2 + 1))
+    if not 1 <= args.store_acks <= args.replication:
+        parser = build_parser()
+        parser.error("--store-acks должен быть в диапазоне 1..R")
     args.run_id = args.run_id or time.strftime("lab-%Y%m%d-%H%M%S")
     run_dir = (args.dir or (ROOT / "results" / args.run_id)).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)

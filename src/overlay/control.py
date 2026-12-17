@@ -167,7 +167,10 @@ class ControlServer:
         text = request.get("text")
         if not isinstance(text, str) or not text:
             raise ControlError("text must be a non-empty string")
-        record = await self._node.send_message(target, text)
+        message_id = request.get("message_id")
+        if message_id is not None and not isinstance(message_id, bytes):
+            raise ControlError("message_id must be bytes")
+        record = await self._node.send_message(target, text, message_id=message_id)
         return {"message": record.to_dict()}
 
     async def _cmd_send_raw(self, request: dict[str, Any]) -> dict[str, Any]:
