@@ -17,7 +17,7 @@ import ssl
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from ..errors import TunnelError
+from ..errors import TimeoutExpired, TunnelError
 from ..security.trust import PeerIdentity, verify_peer_certificate
 from ..transport import codec
 
@@ -158,6 +158,10 @@ class E2ESession:
         self._ready = asyncio.Event()
         self._buffer = bytearray()
         self._peer: PeerIdentity | None = None
+        # Получатель проверяет длину сам: доверять ограничению только на
+        # стороне штатного отправителя нельзя.
+        self.rejected_frames = 0
+        self.max_frame_bytes = MAX_PLAINTEXT_CHUNK
 
     # ------------------------------------------------------------- свойства
 
@@ -212,6 +216,11 @@ class E2ESession:
     def _drain_buffer(self) -> None:
         while len(self._buffer) >= LENGTH_PREFIX:
             size = int.from_bytes(self._buffer[:LENGTH_PREFIX], "big")
+            if size > self.max_frame_bytes:
+                self.rejected_frames += 1
+                raise TunnelError(
+                    f"e2e frame length {size} exceeds limit {self.max_frame_bytes}"
+                )
             end = LENGTH_PREFIX + size
             if len(self._buffer) < end:
                 break
@@ -225,11 +234,18 @@ class E2ESession:
             self._queue.put_nowait(message)
 
     async def receive(self, timeout: float) -> dict[str, Any]:
-        return await asyncio.wait_for(self._queue.get(), timeout=timeout)
+        """Принять разобранное сообщение; истечение времени — ``TimeoutExpired``."""
+        try:
+            return await asyncio.wait_for(self._queue.get(), timeout=timeout)
+        except TimeoutError as e:
+            raise TimeoutExpired(f"no e2e message within {timeout}s") from e
 
     async def wait_ready(self, timeout: float) -> None:
         """Дождаться завершения рукопожатия."""
-        await asyncio.wait_for(self._ready.wait(), timeout=timeout)
+        try:
+            await asyncio.wait_for(self._ready.wait(), timeout=timeout)
+        except TimeoutError as e:
+            raise TimeoutExpired(f"e2e handshake did not complete in {timeout}s") from e
 
     # ------------------------------------------------------------- передача
 
@@ -237,6 +253,10 @@ class E2ESession:
         if not self._ready.is_set():
             raise TunnelError("e2e session is not established")
         payload = codec.encode_payload(message)
+        if len(payload) > self.max_frame_bytes:
+            raise TunnelError(
+                f"e2e payload {len(payload)} exceeds limit {self.max_frame_bytes}"
+            )
         frame = len(payload).to_bytes(LENGTH_PREFIX, "big") + payload
         ciphertext = self._channel.encrypt(frame)
         if ciphertext:

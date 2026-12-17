@@ -40,6 +40,8 @@ class LabParams:
     tunnel_build_timeout: float = 10.0
     tunnel_data_timeout: float = 5.0
     tunnel_health_interval: float = 2.0
+    tunnel_ttl: float = 300.0
+    tunnel_idle_timeout: float = 60.0
     allow_direct_fallback: bool = False
 
 
@@ -86,6 +88,8 @@ class Lab:
             tunnel_build_timeout_seconds=self.params.tunnel_build_timeout,
             tunnel_data_timeout_seconds=self.params.tunnel_data_timeout,
             tunnel_health_interval_seconds=self.params.tunnel_health_interval,
+            tunnel_ttl_seconds=self.params.tunnel_ttl,
+            tunnel_idle_timeout_seconds=self.params.tunnel_idle_timeout,
             allow_direct_fallback=self.params.allow_direct_fallback,
         )
         config = replace(base, **overrides) if overrides else base

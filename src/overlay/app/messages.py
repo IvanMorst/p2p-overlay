@@ -47,6 +47,7 @@ class MessageRecord:
     hops: list[str] = field(default_factory=list)
     latency_s: float | None = None
     attempts: int = 1
+    error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -60,6 +61,7 @@ class MessageRecord:
             "hops": list(self.hops),
             "latency_s": round(self.latency_s, 6) if self.latency_s is not None else None,
             "attempts": self.attempts,
+            "error": self.error,
         }
 
 
@@ -76,6 +78,7 @@ class MessageService:
         self.received = 0
         self.duplicates = 0
         self.rejected = 0
+        self.failed = 0
 
     # -------------------------------------------------------------- отправка
 
@@ -110,7 +113,34 @@ class MessageService:
             "sent_at": time.time(),
         }
         started = time.perf_counter()
-        tunnel, reply = await self.manager.send_message(destination, payload, timeout=timeout)
+        try:
+            tunnel, reply = await self.manager.send_message(
+                destination, payload, timeout=timeout
+            )
+        except Exception as e:
+            # Неуспешная отправка тоже попадает в историю: иначе результат
+            # попытки теряется и разбор отказа невозможен.
+            latency = time.perf_counter() - started
+            self.failed += 1
+            failure = MessageRecord(
+                message_id=identifier,
+                direction="out",
+                peer=destination.short_id,
+                text=text,
+                status="failed",
+                at=time.time(),
+                latency_s=latency,
+                error=f"{type(e).__name__}: {e}",
+            )
+            self._history.append(failure)
+            self.node.metrics.emit(
+                "app.send_failed",
+                message_id=identifier.hex(),
+                to=destination.short_id,
+                error=failure.error,
+                latency_s=round(latency, 6),
+            )
+            raise
         latency = time.perf_counter() - started
 
         if reply.get("kind") != KIND_ACK or reply.get("message_id") != identifier:
@@ -167,10 +197,26 @@ class MessageService:
             )
             return
 
-        fresh = self._seen.accept(sender, message_id)
         text = message.get("text")
         if not isinstance(text, str):
             text = ""
+        # Размер проверяется и у получателя: ограничению отправителя доверять
+        # нельзя, узел может быть чужим или изменённым.
+        size = len(text.encode("utf-8"))
+        if size > self.node.config.max_message_bytes:
+            self.rejected += 1
+            self.node.metrics.emit(
+                "app.rejected",
+                reason="message too large",
+                size=size,
+                limit=self.node.config.max_message_bytes,
+            )
+            await session.send(
+                {"kind": KIND_ACK, "message_id": message_id, "status": "rejected"}
+            )
+            return
+
+        fresh = self._seen.accept(sender, message_id)
         if not fresh:
             self.duplicates += 1
             self.node.metrics.emit(
@@ -215,6 +261,7 @@ class MessageService:
             "received": self.received,
             "duplicates": self.duplicates,
             "rejected": self.rejected,
+            "failed": self.failed,
             "dedup": self._seen.stats(),
             "history_size": len(self._history),
         }

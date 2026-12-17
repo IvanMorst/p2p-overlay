@@ -103,6 +103,8 @@ class NodeConfig:
     tunnel_max_hops: int = 5
     tunnel_pool_size: int = 1
     tunnel_ttl_seconds: float = 300.0
+    # Тайм-аут простоя e2e-сессии получателя (отдельно от времени жизни).
+    tunnel_idle_timeout_seconds: float = 60.0
     tunnel_build_timeout_seconds: float = 10.0
     tunnel_data_timeout_seconds: float = 5.0
     tunnel_health_interval_seconds: float = 2.0
@@ -197,6 +199,7 @@ class NodeConfig:
             tunnel_max_hops=int(tun.get("max_hops", 5)),
             tunnel_pool_size=int(tun.get("pool_size", 1)),
             tunnel_ttl_seconds=float(tun.get("ttl_seconds", 300.0)),
+            tunnel_idle_timeout_seconds=float(tun.get("idle_timeout_seconds", 60.0)),
             tunnel_build_timeout_seconds=float(tun.get("build_timeout_seconds", 10.0)),
             tunnel_data_timeout_seconds=float(tun.get("data_timeout_seconds", 5.0)),
             tunnel_health_interval_seconds=float(tun.get("health_interval_seconds", 2.0)),
@@ -255,6 +258,8 @@ class NodeConfig:
             raise ConfigError("tunnel pool_size must be >= 1")
         if self.tunnel_ttl_seconds <= 0:
             raise ConfigError("tunnel ttl_seconds must be positive")
+        if self.tunnel_idle_timeout_seconds <= 0:
+            raise ConfigError("tunnel idle_timeout_seconds must be positive")
 
     # ------------------------------------------------------------- accessors
 
@@ -289,6 +294,7 @@ class NodeConfig:
         data["key_file"] = str(self.key_file) if self.key_file else None
         data["bootstrap_peers"] = [str(p) for p in self.bootstrap_peers]
         data["republish_interval_seconds"] = self.republish_interval_seconds
+        data["tunnel_ttl_seconds"] = self.tunnel_ttl_seconds
         return data
 
 

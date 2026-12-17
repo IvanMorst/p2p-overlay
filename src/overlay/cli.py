@@ -301,6 +301,22 @@ async def _cmd_tunnels(args: argparse.Namespace) -> int:
     for tunnel in response["tunnels"]:
         hops = " -> ".join(tunnel["hops"])
         print(f"  {tunnel['tunnel_id'][:12]} {tunnel['state']:<9} {hops}")
+        ttl_left = tunnel.get("ttl_left_s")
+        print(
+            f"    ретрансляторов: {tunnel['relays']}, "
+            f"бюджет переходов: {tunnel['hops_budget']}, "
+            f"остаток TTL: {ttl_left if ttl_left is not None else 'н/д'} с"
+        )
+        if args.selection and tunnel.get("selection_log"):
+            print("    журнал выбора ретрансляторов:")
+            for item in tunnel["selection_log"]:
+                mark = "+" if item["selected"] else "-"
+                print(f"      {mark} {item['short_id']} {item['reason']}")
+        for failure in tunnel.get("failures", []):
+            print(f"    отказ (попытка {failure['attempt']}): {failure['error']}")
+            for item in failure.get("relays", []):
+                state = "жив" if item["alive"] else "недоступен"
+                print(f"      #{item['position']} {item['role']} {item['short_id']}: {state}")
     return 0
 
 
@@ -386,6 +402,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_tunnels = sub.add_parser("tunnels", help="состояние пула туннелей")
     common(p_tunnels)
     p_tunnels.add_argument("--json", default=None)
+    p_tunnels.add_argument(
+        "--selection", action="store_true", help="показать журнал выбора ретрансляторов"
+    )
     p_tunnels.set_defaults(func=_cmd_tunnels)
 
     p_history = sub.add_parser("history", help="история сообщений узла")

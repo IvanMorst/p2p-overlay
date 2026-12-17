@@ -227,6 +227,21 @@ async def demo_send(ports: list[int], count: int) -> dict[str, Any]:
     return response["message"]
 
 
+async def print_selection(port: int) -> None:
+    """Напечатать короткий журнал выбора ретрансляторов активного туннеля."""
+    async with await ControlClient.connect("127.0.0.1", port) as client:
+        response = await client.request("tunnels")
+    for tunnel in response.get("tunnels", []):
+        print(
+            "туннель:",
+            " -> ".join(tunnel["hops"]),
+            f"(ретрансляторов {tunnel['relays']}, бюджет {tunnel['hops_budget']})",
+        )
+        for item in tunnel.get("selection_log", []):
+            mark = "+" if item["selected"] else "-"
+            print(f"  {mark} {item['short_id']} {item['reason']}")
+
+
 async def main_async(args: argparse.Namespace, run_dir: Path) -> int:
     ca = create_ca(run_dir / "pki")
     configs = write_configs(args, run_dir)
@@ -282,6 +297,7 @@ async def main_async(args: argparse.Namespace, run_dir: Path) -> int:
                     f"latency={message['latency_s']:.4f}s",
                     "hops=" + " -> ".join(message["hops"]),
                 )
+                await print_selection(ports[0])
 
         results = {
             "manifest": manifest,

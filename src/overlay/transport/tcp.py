@@ -436,9 +436,11 @@ class Connection:
 def _remote_error(frame: Frame) -> RemoteError:
     code: int | None = None
     detail = ""
+    payload: dict[str, Any] = {}
     try:
         obj = codec.decode_payload(frame.payload)
         if isinstance(obj, dict):
+            payload = {key: value for key, value in obj.items() if isinstance(key, str)}
             raw_code = obj.get("code")
             if isinstance(raw_code, int):
                 code = raw_code
@@ -447,7 +449,12 @@ def _remote_error(frame: Frame) -> RemoteError:
                 detail = raw_detail
     except Exception:  # payload ошибки может быть не-CBOR; это не повод падать
         pass
-    return RemoteError(f"remote error code={code} detail={detail!r}", code=code, detail=detail)
+    return RemoteError(
+        f"remote error code={code} detail={detail!r}",
+        code=code,
+        detail=detail,
+        payload=payload,
+    )
 
 
 ConnectionHandler = Callable[[Connection], Awaitable[None]]
