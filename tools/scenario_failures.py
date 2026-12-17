@@ -40,6 +40,8 @@ sys.path.insert(0, str(ROOT))
 from overlay.dht.record import record_key_for_node, validate_record  # noqa: E402
 from overlay.dht.xor import distance_key  # noqa: E402
 
+_CHECK_ORDER = ["holder_failure", "lookup_candidate_failure", "relay_failure"]
+
 
 class EventLog:
     """Пишет каждое наблюдение в JSONL и держит отчёт в памяти."""
@@ -60,13 +62,22 @@ class EventLog:
         self._handle.close()
 
 
+def _live_indices(lab: Any) -> list[int]:
+    """Индексы узлов, которые ещё работают, по возрастанию."""
+    return sorted(int(index) for index in lab.active)
+
+
 def _check(name: str, passed: bool, **details: Any) -> dict[str, Any]:
     return {"check": name, "passed": bool(passed), "details": details}
 
 
 async def scenario_holder_failure(lab: Any, log: EventLog, *, n: int) -> dict[str, Any]:
     """Отказ хранителя: запись обязана читаться после остановки реплики."""
-    owner = lab.node(0)
+    live = _live_indices(lab)
+    if len(live) < 4:
+        return _check("holder_failure", False, reason="слишком мало живых узлов")
+    owner_index = live[0]
+    owner = lab.node(owner_index)
     key = record_key_for_node(owner.node_id)
     report = await owner.publish_self()
     log.emit(
@@ -92,8 +103,16 @@ async def scenario_holder_failure(lab: Any, log: EventLog, *, n: int) -> dict[st
     # Останавливаем реплику, а не владельца записи: так проверяется именно
     # чтение с оставшихся хранителей.
     victim = next(
-        (index for index in holders if index not in (0, reader_index)), holders[0]
+        (index for index in holders if index not in (owner_index, reader_index)),
+        None,
     )
+    if victim is None:
+        return _check(
+            "holder_failure",
+            False,
+            reason="нет отдельного живого хранителя для остановки",
+            holders=len(holders),
+        )
     victim_id = lab.node(victim).node_id
     await lab.stop_node(victim)
     log.emit(
@@ -147,9 +166,40 @@ async def scenario_lookup_candidate_failure(
     lab: Any, log: EventLog, *, n: int
 ) -> dict[str, Any]:
     """Отказ кандидата поиска: цель обязана находиться через оставшихся."""
-    initiator_index = 1 if n > 2 else 0
+    live = _live_indices(lab)
+    # Поиск показателен, только если в сети достаточно живых узлов: инициатор,
+    # цель и промежуточные кандидаты. Предыдущие инъекции уменьшают их число.
+    if len(live) < 5:
+        return _check(
+            "lookup_candidate_failure",
+            False,
+            reason=f"нужно не менее пяти живых узлов, осталось {len(live)}",
+        )
+    target_index = live[-1]
+    target = lab.node(target_index)
+    live_ids = {lab.node(index).node_id for index in live}
+
+    def live_contacts(index: int) -> list[Any]:
+        return [
+            contact
+            for contact in lab.node(index).table.all_contacts()
+            if contact.node_id in live_ids and contact.node_id != target.node_id
+        ]
+
+    # Инициатор — живой узел, отличный от цели, у которого больше всего живых
+    # контактов: так поиск заведомо проходит через промежуточный узел.
+    initiator_index = max(
+        (index for index in live if index != target_index),
+        key=lambda index: len(live_contacts(index)),
+    )
+    if len(live_contacts(initiator_index)) < 3:
+        return _check(
+            "lookup_candidate_failure",
+            False,
+            reason="у инициатора меньше трёх живых контактов",
+            live=len(live),
+        )
     initiator = lab.node(initiator_index)
-    target_index = n - 1
     target = lab.node(target_index)
 
     candidates = [
@@ -213,8 +263,13 @@ async def scenario_lookup_candidate_failure(
 
 async def scenario_relay_failure(lab: Any, log: EventLog, *, n: int) -> dict[str, Any]:
     """Отказ ретранслятора: новый маршрут, доставка, исправные узлы сохранены."""
-    source = lab.node(0)
-    target = lab.node(n - 1)
+    live = _live_indices(lab)
+    if len(live) < 4:
+        return _check("relay_failure", False, reason="слишком мало живых узлов")
+    source_index = live[0]
+    target_index = live[-1]
+    source = lab.node(source_index)
+    target = lab.node(target_index)
     tunnel = await source.build_tunnel(target.node_id)
     log.emit(
         "relay.tunnel_built",
@@ -244,10 +299,25 @@ async def scenario_relay_failure(lab: Any, log: EventLog, *, n: int) -> dict[str
     victim = active_relays[1]
     survivor = active_relays[0]
     victim_index = next(
-        index
-        for index in sorted(lab.active)
-        if lab.node(index).node_id == victim.node_id
+        index for index in live if lab.node(index).node_id == victim.node_id
     )
+    # После остановки должно остаться не меньше min_relays живых кандидатов,
+    # иначе проверка несостоятельна: перестроить маршрут будет не из чего.
+    min_relays = int(source.config.tunnel_min_relays)
+    eligible = [
+        index
+        for index in live
+        if index not in (source_index, target_index, victim_index)
+    ]
+    if len(eligible) < min_relays:
+        return _check(
+            "relay_failure",
+            False,
+            reason=(
+                f"после остановки ретранслятора останется {len(eligible)} "
+                f"кандидатов, нужно {min_relays}"
+            ),
+        )
     await lab.stop_node(victim_index)
     log.emit(
         "relay.stopped",
@@ -314,13 +384,12 @@ async def run_scenario(out_dir: Path, *, nodes: int, scheme: str = "star") -> di
     """Выполнить сценарий целиком и вернуть отчёт с результатами проверок."""
     from tests.lab import LabParams, make_lab
 
-    # Предусловие стенда: два узла останавливаются в первых двух сценариях,
-    # поэтому для третьего нужно не меньше семи узлов (источник, получатель,
-    # два живых ретранслятора и запас на уже остановленные).
-    if nodes < 7:
+    # Предусловие стенда: каждый отказ уменьшает число живых узлов, поэтому
+    # нужен запас — источник, получатель, ретрансляторы и узлы для остановки.
+    if nodes < 8:
         raise ValueError(
-            "сценарий требует не менее 7 узлов: два отказа происходят до проверки "
-            f"ретранслятора, получено {nodes}"
+            "сценарий требует не менее 8 узлов: каждая инъекция отказа уменьшает "
+            f"число живых узлов, получено {nodes}"
         )
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -330,6 +399,11 @@ async def run_scenario(out_dir: Path, *, nodes: int, scheme: str = "star") -> di
     tmp = Path(tempfile.mkdtemp(prefix="scenario-failures-", dir=work_root))
     manifest = {
         "scenario": "failures",
+        "execution_order": [
+            "relay_failure",
+            "lookup_candidate_failure",
+            "holder_failure",
+        ],
         "started_at": time.time(),
         "nodes": nodes,
         "scheme": scheme,
@@ -354,9 +428,15 @@ async def run_scenario(out_dir: Path, *, nodes: int, scheme: str = "star") -> di
         await lab.start()
         manifest["contacts"] = lab.table_sizes()
         log.emit("lab.started", contacts=lab.table_sizes())
-        checks.append(await scenario_holder_failure(lab, log, n=nodes))
-        checks.append(await scenario_lookup_candidate_failure(lab, log, n=nodes))
+        # Порядок инъекций важен, потому что каждая остановка уменьшает число
+        # живых узлов. Ретранслятор — первым: для перестроения маршрута нужны
+        # живые ретрансляторы помимо источника и получателя. Поиск — вторым: ему
+        # нужны промежуточные кандидаты. Хранитель — последним: ему достаточно
+        # владельца, хранителя и читателя.
         checks.append(await scenario_relay_failure(lab, log, n=nodes))
+        checks.append(await scenario_lookup_candidate_failure(lab, log, n=nodes))
+        checks.append(await scenario_holder_failure(lab, log, n=nodes))
+        checks.sort(key=lambda item: _CHECK_ORDER.index(item["check"]))
     finally:
         await lab.stop()
         shutil.rmtree(work_root, ignore_errors=True)

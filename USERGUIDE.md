@@ -20,12 +20,23 @@
 
 ## Подготовка
 
-```bash
+```powershell
+cd "C:\Users\Ivan Morst\Desktop\DeekKR\python"
+
+# 1. виртуальное окружение (один раз); если команда python не найдена,
+#    используйте полный путь или py -3 -m venv .venv
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+.\.venv\Scripts\activate
+
+# 2. зависимости; если pytest и overlay уже работают, шаг можно пропустить
 pip install -e ".[dev]"
+
+# 3. сертификаты стенда
 overlay pki init --out configs/demo/pki
 ```
+
+Команда `source .venv/bin/activate` — для Linux и macOS; в PowerShell активация
+делается как `.\.venv\Scripts\activate`.
 
 `overlay pki init` создаёт корневой сертификат стенда (`ca.pem`) и его ключ
 (`ca-key.pem`). Ключ CA не коммитится и в эталонном стенде нужен только для

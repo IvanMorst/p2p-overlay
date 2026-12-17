@@ -5,12 +5,14 @@
 
 ## Подготовка (за 10 минут до защиты)
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+```powershell
+cd "C:\Users\Ivan Morst\Desktop\DeekKR\python"
+.\.venv\Scripts\activate           # окружение уже создано; см. README
+pip install -e ".[dev]"            # только если зависимости ещё не стоят
 overlay pki init --out configs/demo/pki
-pytest -q                      # 218 тестов, все зелёные
-ruff check src tests tools && mypy src
+pytest -q                          # 227 тестов, все зелёные
+ruff check src tests tools
+mypy src
 ```
 
 Зафиксировать коммит, который демонстрируется:
