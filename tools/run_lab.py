@@ -90,7 +90,10 @@ def bootstrap_peers(index: int, scheme: str, ports: list[int]) -> list[int]:
     if scheme == "star":
         return [0]
     if scheme == "ring":
-        return [index - 1]
+        # Кольцо замыкается: первый узел получает последний как bootstrap.
+        if index > 0:
+            return [index - 1]
+        return [len(ports) - 1] if len(ports) > 2 else []
     if scheme == "tree":
         return [(index - 1) // 2]
     if scheme == "multi-seed":

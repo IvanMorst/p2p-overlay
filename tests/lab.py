@@ -125,8 +125,12 @@ class Lab:
             for index in range(1, len(self.nodes)):
                 await self.join(index, 0)
         elif scheme == "ring":
+            # Кольцо: каждый следующий узел входит через предыдущего, а затем
+            # последний замыкает кольцо, становясь bootstrap для первого.
             for index in range(1, len(self.nodes)):
                 await self.join(index, index - 1)
+            if len(self.nodes) > 2:
+                await self.nodes[0].join([self.peer_of(len(self.nodes) - 1)])
         elif scheme == "tree":
             for index in range(1, len(self.nodes)):
                 await self.join(index, (index - 1) // 2)

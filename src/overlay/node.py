@@ -42,7 +42,8 @@ from .dht.routing import AddResult, KBucket, RoutingTable
 from .dht.rpc import DhtRpc
 from .dht.service import DhtService
 from .dht.storage import RecordStore, load_store
-from .errors import HandshakeError, RecordError, TunnelError
+from .dht.xor import bucket_index
+from .errors import HandshakeError, RecordError, RoutingError, TunnelError
 from .identity import Identity
 from .metrics import EventRecorder
 from .peers import PeerManager
@@ -122,7 +123,11 @@ class Node:
         self.peers = PeerManager(self.identity, config, self.security, metrics=self.metrics)
         self.peers.set_dispatcher(self._on_frame)
         self.rpc = DhtRpc(self.peers, config, metrics=self.metrics)
-        self.lookup = IterativeLookup(self.table, self.rpc, config, metrics=self.metrics)
+        # Единый путь обучения контактам: lookup использует тот же метод
+        # _learn, что и обработка входящего соединения.
+        self.lookup = IterativeLookup(
+            self.table, self.rpc, config, metrics=self.metrics, learner=self._learn
+        )
         self.storage: RecordStore = load_store(config)
         self.service = DhtService(
             self.identity, self.table, config, storage=self.storage, metrics=self.metrics
@@ -577,32 +582,59 @@ class Node:
                 log.exception("refresh iteration failed")
 
     async def _refresh_once(self) -> None:
-        """Один цикл refresh: собственная зона и по одной случайной цели."""
+        """Один цикл refresh: собственная зона и случайные цели в зонах bucket."""
         await self.lookup.run(self.identity.node_id)
-        stale = self.table.needs_refresh(
-            self.config.refresh_interval_seconds, time.monotonic()
-        )
-        for index in stale[:3]:
+        for index in self._refresh_targets():
             target = self._random_target_in_bucket(index)
+            actual = bucket_index(self.identity.node_id, target)
+            if actual != index:
+                # Защита от ошибки в генерации цели: refresh обязан обновлять
+                # именно запрошенный bucket, иначе он бессмысленен.
+                raise RoutingError(
+                    f"refresh target for bucket {index} landed in bucket {actual}"
+                )
             result = await self.lookup.run(target)
             self.metrics.emit(
                 "dht.refresh",
                 bucket=index,
+                bucket_check=actual,
                 target=target.hex(),
                 found=len(result.contacts),
                 rpc=result.rpc_count,
             )
 
+    def _refresh_targets(self) -> list[int]:
+        """Индексы bucket для обновления: сначала устаревшие, затем пустые.
+
+        Пустые bucket в зоне узла тоже требуют поиска: именно так узел находит
+        участников, о которых ещё не знает.
+        """
+        stale = self.table.needs_refresh(
+            self.config.refresh_interval_seconds, time.monotonic()
+        )
+        chosen = list(stale[:3])
+        if len(chosen) < 3:
+            occupied = {i for i, bucket in enumerate(self.table.buckets) if bucket.size}
+            empty = [i for i in range(self.config.node_id_bits) if i not in occupied]
+            if empty:
+                chosen.extend(self._rng.sample(empty, min(3 - len(chosen), len(empty))))
+        return chosen
+
     def _random_target_in_bucket(self, index: int) -> bytes:
-        """Случайный идентификатор, попадающий в зону bucket ``index``."""
+        """Случайный идентификатор, попадающий ровно в зону bucket ``index``.
+
+        Bucket ``i`` хранит контакты с расстоянием ``2**i <= d < 2**(i+1)``.
+        Значит идентификатор обязан совпадать с локальным во всех битах выше
+        ``i`` и различаться в бите ``i``; младшие ``i`` бит выбираются случайно.
+        """
         bits = self.config.node_id_bits
-        value = self._rng.getrandbits(bits)
-        if index < bits:
-            # Совпадение старших битов и различие в бите (bits-1-index).
-            shift = bits - index
-            prefix = int.from_bytes(self.identity.node_id, "big") >> shift
-            value = (prefix << shift) | (1 << (shift - 1)) | (value & ((1 << (shift - 1)) - 1))
-        return value.to_bytes(self.config.node_id_bytes, "big")
+        if not 0 <= index < bits:
+            raise RoutingError(f"bucket index {index} is out of range [0, {bits})")
+        local = int.from_bytes(self.identity.node_id, "big")
+        # Bucket определяется расстоянием: d = 2**i + low, где low < 2**i.
+        # Тогда bit_length(d) - 1 == i, то есть цель попадает ровно в bucket i.
+        distance = (1 << index) | self._rng.getrandbits(index)
+        return (local ^ distance).to_bytes(self.config.node_id_bytes, "big")
 
     # --------------------------------------------------------------- snapshot
 
