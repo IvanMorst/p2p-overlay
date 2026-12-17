@@ -35,3 +35,11 @@ identity.json
 # ОС
 .DS_Store
 Thumbs.db
+
+# Временные каталоги прогонов тестов
+pytest-of-*/
+.tmptests/
+tests/_pytest_tmp/
+
+# Служебный файл сообщения коммита
+.git-commit-msg

@@ -116,6 +116,45 @@ overlay send    --config results/lab4/configs/node0.toml --to <NodeID> --message
 Отказ ретранслятора имитируется остановкой его процесса: следующая отправка
 автоматически построит новый маршрут в обход отказавшего узла.
 
+## Эксперимент и сценарий отказов
+
+Полный набор измерений из раздела 15 ТЗ запускается одной командой и
+сохраняет сырые данные, а таблицы и графики строятся из них отдельным
+скриптом:
+
+```bash
+# измерения: сходимость, поиски, отказы хранителя и ретранслятора, сообщения
+python tools/run_experiment.py --nodes 13 --schemes star ring \
+    --convergence-runs 5 --lookups 30 --holder-failures 5 \
+    --relay-failures 5 --messages 30 --out artifacts/experiment
+
+# таблицы, статистика и графики — только из сырых файлов
+python tools/analyze_results.py --input artifacts/experiment
+
+# воспроизводимый сценарий трёх отказов с проверкой результата
+python tools/scenario_failures.py --nodes 7 --out artifacts/scenario-failures
+
+# контрольный перехват TLS-сессии с сохранением pcap
+python tools/tls_probe.py --out artifacts/tls-dump
+```
+
+Что получается в `artifacts/experiment`:
+
+```text
+manifest.json            версия кода, конфигурация, seed, временная база
+raw/*.jsonl, raw/*.csv   сырые наблюдения (по одному событию на строку)
+raw/buckets-*.json       экспорт содержимого всех bucket по узлам
+analysis/summary.md      таблицы и описательные статистики
+analysis/charts/*.svg    графики, построенные из raw/*.jsonl
+```
+
+На `N = 13` получено: сходимость — медиана 0.46 с; поиск — медиана 9.3 мс при
+5 RPC и 2 итерациях, успех 100 % и всегда через промежуточный узел; прикладная
+задержка по установленной сессии — медиана 1.4 мс; восстановление после отказа
+ретранслятора — около 4 с (определяется тайм-аутом обнаружения); DHT
+невырождена: 100 % узлов имеют менее `N − 1` контактов. Подробности и угрозы
+валидности — в [`docs/EXPERIMENT.md`](docs/EXPERIMENT.md).
+
 ## Команды CLI
 
 | Команда | Назначение |
@@ -130,7 +169,7 @@ overlay send    --config results/lab4/configs/node0.toml --to <NodeID> --message
 | `overlay get --config PATH --node HEX` | найти адресную запись по `NodeID` |
 | `overlay records --config PATH` | локальное хранилище записей DHT |
 | `overlay send --config PATH --to HEX --message TEXT` | отправить сообщение через туннель |
-| `overlay tunnels --config PATH` | состояние пула туннелей и счётчики |
+| `overlay tunnels --config PATH [--selection]` | состояние туннелей, журнал выбора ретрансляторов, отказы |
 | `overlay history --config PATH` | история отправки и приёма |
 | `overlay pki init --out DIR` | создать CA стенда |
 | `overlay pki issue --config PATH` | выпустить сертификат узла |
@@ -198,7 +237,19 @@ p2p-overlay/
   tests/
     unit/  negative/  integration/  lab.py  proxy.py  conftest.py
   tools/
-    compare_codecs.py  run_lab.py
+    compare_codecs.py      сравнение форматов сериализации
+    run_lab.py             стенд из N узлов одной командой
+    run_experiment.py      измерения по разделу 15 ТЗ
+    analyze_results.py     статистика и графики из сырых данных
+    scenario_failures.py   воспроизводимый сценарий трёх отказов
+    tls_probe.py           контрольный перехват с сохранением pcap
+  docs/
+    COMPLIANCE.md  EXPERIMENT.md  THREAT-MODEL.md
+    DEFENSE.md     NOTE.md       SLIDES.md
+  artifacts/
+    experiment/        сырые данные и анализ
+    scenario-failures/ проверенный сценарий отказов
+    tls-dump/          контрольный pcap
 ```
 
 ## Статус этапов
@@ -210,11 +261,20 @@ p2p-overlay/
 | 3 | `STORE`/`FIND_VALUE`, подписи, TTL, репликация | выполнен |
 | 4 | TLS 1.3 с взаимной аутентификацией, привязка ключа к `NodeID`, replay-защита | выполнен |
 | 5 | Туннель, end-to-end защита, сообщения, восстановление | выполнен |
-| 6 | Масштабирование, bootstrap-схемы, отказы | стенд готов, сценарии — следующий шаг |
-| 7 | Эксперимент, статистика, графики | план |
+| 6 | Масштабирование, bootstrap-схемы, отказы | выполнен: `N = 13`, `star`/`ring`, невырожденность, проверенный сценарий отказов |
+| 7 | Расширение | не реализовано: продвинутые требования не заявляются |
+| 8 | Эксперимент, статистика, графики | выполнен: 10 запусков сходимости, 60 поисков, 10 инъекций отказов, 60 сообщений |
+| 9 | Документация и трассируемость | выполнено: `docs/COMPLIANCE.md`, записка и доклад черновиками |
+| 10 | Защита | сценарий готов: [`docs/DEFENSE.md`](docs/DEFENSE.md) |
 
 ## Документация
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — подсистемы, границы, проектные решения.
 - [`PROTOCOL.md`](PROTOCOL.md) — кадр, типы сообщений, записи DHT, туннель.
 - [`USERGUIDE.md`](USERGUIDE.md) — команды пользователя и типовые сценарии.
+- [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) — матрица соответствия ТЗ и чек-листу.
+- [`docs/EXPERIMENT.md`](docs/EXPERIMENT.md) — план, результаты и угрозы валидности.
+- [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) — угрозы, контрмеры и ограничения.
+- [`docs/DEFENSE.md`](docs/DEFENSE.md) — сценарий защиты по шагам.
+- [`docs/NOTE.md`](docs/NOTE.md) — черновик пояснительной записки.
+- [`docs/SLIDES.md`](docs/SLIDES.md) — план доклада и слайдов.
