@@ -428,22 +428,25 @@ class TunnelManager:
             )
         except RemoteError as e:
             self._tunnels.pop(tunnel_id, None)
-            failed_index = _payload_int(e.payload, "failed_index")
-            failed_node = relays[failed_index - 1].node_id if failed_index else first.node_id
+            # failed_index — абсолютный индекс перехода в маршруте (0 — первый
+            # ретранслятор, len(relays) — получатель).
+            route_index = _payload_int(e.payload, "failed_index")
+            position, failed_node = _route_position(route_index, relays, destination)
             tunnel.transition(TunnelState.DEAD, f"build rejected: {e}")
             raise TunnelBuildFailed(
-                f"build rejected at hop #{failed_index or 1}: {e.detail or e}",
-                failed_index=failed_index or 1,
+                f"build rejected at hop #{position}: {e.detail or e}",
+                failed_index=position,
                 failed_node=failed_node,
                 relays=relays,
             ) from e
         except (TimeoutExpired, ConnectionError, OSError) as e:
             self._tunnels.pop(tunnel_id, None)
             tunnel.transition(TunnelState.DEAD, f"build timed out: {e}")
+            # Первый ретранслятор не подтвердил сборку. Виновника определяет
+            # диагностика маршрута, а не догадка: блокировать исправный узел
+            # только потому, что ошибка пришла из цепочки, нельзя.
             raise TunnelBuildFailed(
                 f"relay #1 {first.short_id} did not confirm the build: {e}",
-                failed_index=1,
-                failed_node=first.node_id,
                 relays=relays,
             ) from e
 
@@ -1175,3 +1178,21 @@ def _payload_int(payload: dict[str, Any], field: str) -> int | None:
     """Достать целое поле из payload удалённой ошибки."""
     value = payload.get(field)
     return value if isinstance(value, int) else None
+
+
+def _route_position(
+    route_index: int | None, relays: list[Contact], destination: Contact
+) -> tuple[int, bytes | None]:
+    """Перевести индекс перехода в понятный номер и ``NodeID`` виновника.
+
+    ``route_index`` — абсолютный индекс в маршруте, где 0 это первый
+    ретранслятор, а ``len(relays)`` — получатель.
+    """
+    if route_index is None:
+        return 0, None
+    position = route_index + 1
+    if 0 <= route_index < len(relays):
+        return position, relays[route_index].node_id
+    if route_index == len(relays):
+        return position, destination.node_id
+    return position, None

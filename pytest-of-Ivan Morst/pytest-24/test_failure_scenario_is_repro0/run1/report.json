@@ -1,0 +1,73 @@
+{
+  "manifest": {
+    "scenario": "failures",
+    "started_at": 1797510992.730663,
+    "nodes": 7,
+    "scheme": "star",
+    "security_mode": "tls13",
+    "python": "3.13.1 (tags/v3.13.1:0671451, Dec  3 2024, 19:06:28) [MSC v.1942 64 bit (AMD64)]",
+    "contacts": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      3
+    ]
+  },
+  "checks": [
+    {
+      "check": "holder_failure",
+      "passed": true,
+      "details": {
+        "record_found": true,
+        "signature_valid": true,
+        "sequence_number": 2,
+        "replication_holders": 4,
+        "remaining_holders": 3,
+        "stopped_holder": "a7acb963bf76dd98a74e8688697bce842b6da87c2ad8c3beb37b4a96bd23977b",
+        "latency_s": 1.014284,
+        "read_from_stopped": true
+      }
+    },
+    {
+      "check": "lookup_candidate_failure",
+      "passed": true,
+      "details": {
+        "target_found": true,
+        "stopped_candidate_excluded": true,
+        "unreachable_excluded": 1,
+        "iterations": 2,
+        "rpc_count": 4,
+        "latency_s": 1.036727
+      }
+    },
+    {
+      "check": "relay_failure",
+      "passed": true,
+      "details": {
+        "reason": "",
+        "delivered": true,
+        "failed_relay_detected": [
+          "b8a29c424608"
+        ],
+        "survivor_relay_alive": true,
+        "new_route": [
+          "b0805b447bf4",
+          "ee00874151fb",
+          "e2f2807004e7",
+          "63aeffeb2e13"
+        ],
+        "victim_absent_from_route": true,
+        "rebuilds": 1,
+        "latency_s": 4.041441,
+        "error": null
+      }
+    }
+  ],
+  "all_passed": true,
+  "events_file": "C:\\Users\\Ivan Morst\\Desktop\\DeekKR\\python\\pytest-of-Ivan Morst\\pytest-24\\test_failure_scenario_is_repro0\\run1\\events.jsonl",
+  "events_count": 11,
+  "finished_at": 1797511002.3457706
+}

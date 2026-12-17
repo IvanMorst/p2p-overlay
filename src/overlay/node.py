@@ -437,8 +437,13 @@ class Node:
             reason=reason,
             duration_s=round(report.duration_s, 6),
         )
-        if not success:
+        # Предупреждение уместно только тогда, когда реплик было достаточно, а
+        # подтверждений всё равно не хватило. На этапе bootstrap, когда таблица
+        # ещё мала, недостаток кандидатов — ожидаемая ситуация.
+        if not success and len(candidates) >= self.config.store_success_acks:
             log.warning("publish %s: %s", key.hex()[:12], reason)
+        elif not success:
+            log.info("publish %s: %s", key.hex()[:12], reason)
         return report
 
     async def _store_at(self, contact: Contact, key: bytes, record: NodeRecord) -> bool:

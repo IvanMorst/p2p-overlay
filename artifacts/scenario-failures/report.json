@@ -1,0 +1,73 @@
+{
+  "manifest": {
+    "scenario": "failures",
+    "started_at": 1797511065.732256,
+    "nodes": 7,
+    "scheme": "star",
+    "security_mode": "tls13",
+    "python": "3.13.1 (tags/v3.13.1:0671451, Dec  3 2024, 19:06:28) [MSC v.1942 64 bit (AMD64)]",
+    "contacts": [
+      6,
+      6,
+      3,
+      6,
+      5,
+      6,
+      5
+    ]
+  },
+  "checks": [
+    {
+      "check": "holder_failure",
+      "passed": true,
+      "details": {
+        "record_found": true,
+        "signature_valid": true,
+        "sequence_number": 2,
+        "replication_holders": 4,
+        "remaining_holders": 3,
+        "stopped_holder": "70ebfbe9b5cabfc6c3d9e6185d38fbf82fcc86957d3ab1fb9295f4823ad46fb5",
+        "latency_s": 1.015855,
+        "read_from_stopped": true
+      }
+    },
+    {
+      "check": "lookup_candidate_failure",
+      "passed": true,
+      "details": {
+        "target_found": true,
+        "stopped_candidate_excluded": true,
+        "unreachable_excluded": 1,
+        "iterations": 2,
+        "rpc_count": 4,
+        "latency_s": 1.022712
+      }
+    },
+    {
+      "check": "relay_failure",
+      "passed": true,
+      "details": {
+        "reason": "",
+        "delivered": true,
+        "failed_relay_detected": [
+          "84ba476fe88f"
+        ],
+        "survivor_relay_alive": true,
+        "new_route": [
+          "afa3ec665834",
+          "bbeed0f92be2",
+          "870fd250374c",
+          "ec9a577b94ed"
+        ],
+        "victim_absent_from_route": true,
+        "rebuilds": 1,
+        "latency_s": 4.061008,
+        "error": null
+      }
+    }
+  ],
+  "all_passed": true,
+  "events_file": "artifacts\\scenario-failures\\events.jsonl",
+  "events_count": 11,
+  "finished_at": 1797511074.4121547
+}
