@@ -23,7 +23,7 @@ import contextlib
 import logging
 import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .app.messages import MessageRecord, MessageService
@@ -86,15 +86,22 @@ class PublishResult:
     holders: list[str]
     success: bool
     duration_s: float
+    replicas: int = 0
+    failed: list[str] = field(default_factory=list)
+    reason: str = "ok"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "record_key": self.record_key.hex(),
             "sequence_number": self.sequence_number,
             "local_stored": self.local,
+            # acks — подтверждения хранителей; локальная копия в кворум не входит.
             "acks": self.acks,
             "holders": list(self.holders),
+            "replicas": self.replicas,
+            "failed_holders": list(self.failed),
             "success": self.success,
+            "reason": self.reason,
             "duration_s": round(self.duration_s, 6),
         }
 
@@ -359,8 +366,9 @@ class Node:
     async def put_record(self, record: NodeRecord) -> PublishResult:
         """Сохранить запись локально и разослать её R ближайшим к ключу узлам.
 
-        Операция успешна, если подтверждений не меньше ``store_success_acks``
-        (по умолчанию 2 из 3).
+        Кворум считается только по хранителям: локальная копия подтверждением
+        удалённой реплики не является, поэтому успех требует не менее
+        ``store_success_acks`` подтверждений от других узлов.
         """
         started = time.perf_counter()
         validate_record(record, self.config)
@@ -371,7 +379,7 @@ class Node:
 
         found = await self.lookup.run(key)
         holders: list[str] = []
-        acked = 1 if local.accepted else 0
+        failed: list[str] = []
         candidates = self._replication_candidates(key, found.contacts)
         results = await asyncio.gather(
             *(self._store_at(contact, key, record) for contact in candidates),
@@ -379,37 +387,58 @@ class Node:
         )
         for contact, result in zip(candidates, results, strict=True):
             if result is True:
-                acked += 1
                 holders.append(contact.node_id.hex())
-            elif self.metrics is not None:
-                self.metrics.emit(
-                    "dht.store_failed",
-                    peer=contact.short_id,
-                    error=type(result).__name__ if isinstance(result, BaseException) else "refused",
-                )
+            else:
+                failed.append(contact.node_id.hex())
+                if self.metrics is not None:
+                    self.metrics.emit(
+                        "dht.store_failed",
+                        peer=contact.short_id,
+                        error=(
+                            type(result).__name__
+                            if isinstance(result, BaseException)
+                            else "refused"
+                        ),
+                    )
 
-        success = acked >= self.config.store_success_acks
+        holder_acks = len(holders)
+        success = holder_acks >= self.config.store_success_acks
+        reason = "ok"
+        if not success:
+            reason = (
+                f"holder quorum not reached: {holder_acks} of "
+                f"{self.config.store_success_acks} confirmations "
+                f"({len(candidates)} replicas attempted)"
+            )
         if local.accepted:
             self._published_once = True
         report = PublishResult(
             record_key=key,
             sequence_number=record.sequence_number,
             local=local.accepted,
-            acks=acked,
+            acks=holder_acks,
             holders=holders,
             success=success,
             duration_s=time.perf_counter() - started,
+            replicas=len(candidates),
+            failed=failed,
+            reason=reason,
         )
         self.metrics.emit(
             "dht.publish",
             key=key.hex()[:12],
             node=self.node_id.hex()[:12],
             sequence_number=record.sequence_number,
-            acks=acked,
-            holders=len(holders),
+            holder_acks=holder_acks,
+            replicas=len(candidates),
+            failed_holders=len(failed),
+            local_stored=local.accepted,
             success=success,
+            reason=reason,
             duration_s=round(report.duration_s, 6),
         )
+        if not success:
+            log.warning("publish %s: %s", key.hex()[:12], reason)
         return report
 
     async def _store_at(self, contact: Contact, key: bytes, record: NodeRecord) -> bool:
@@ -445,10 +474,14 @@ class Node:
         return chosen
 
     async def get_record(self, key: bytes) -> NodeRecord | None:
-        """Найти запись по ключу: локально либо итеративным ``FIND_VALUE``."""
-        local = self.storage.get(key)
-        if local is not None:
-            return local
+        """Найти запись по ключу с учётом политики актуальности.
+
+        Локальная копия — это кэш, а не окончательный ответ: выполняется
+        сетевой поиск, и из всех валидных версий (локальной и полученных от
+        хранителей) выбирается запись с наибольшим ``sequence_number``. Поэтому
+        более новая версия у другого хранителя не остаётся незамеченной.
+        Если сеть недоступна, возвращается локальная копия.
+        """
 
         def _validate(payload: dict[str, Any]) -> None:
             candidate = parse_record(payload)
@@ -456,27 +489,48 @@ class Node:
             if candidate.record_key != key:
                 raise RecordError("key does not match the record NodeID")
 
-        result = await self.lookup.run(key, want_value=True, validator=_validate)
-        if result.value is None:
+        local = self.storage.get(key)
+        result = None
+        if len(self.table) > 0:
+            result = await self.lookup.run(key, want_value=True, validator=_validate)
+
+        versions: list[dict[str, Any]] = []
+        if local is not None:
+            versions.append(
+                {"source": "local", "sequence_number": local.sequence_number}
+            )
+        if result is not None:
+            versions.extend(result.versions_seen)
+
+        remote: NodeRecord | None = None
+        if result is not None and result.value is not None:
+            remote = parse_record(result.value)
+            # Найденную запись сохраняем: узел становится дополнительным хранителем.
+            self.storage.put(remote)
+
+        candidates = [record for record in (local, remote) if record is not None]
+        if not candidates:
             if self.metrics is not None:
                 self.metrics.emit(
                     "dht.get_miss",
                     key=key.hex()[:12],
-                    rpc=result.rpc_count,
-                    rejected=result.rejected_values,
+                    rpc=result.rpc_count if result else 0,
+                    rejected=result.rejected_values if result else 0,
+                    versions=versions,
                 )
             return None
-        record = parse_record(result.value)
-        # Найденную запись сохраняем: узел становится дополнительным хранителем.
-        self.storage.put(record)
+
+        best = max(candidates, key=lambda record: record.sequence_number)
         if self.metrics is not None:
             self.metrics.emit(
                 "dht.get_hit",
                 key=key.hex()[:12],
-                source=result.value_node.hex()[:12] if result.value_node else None,
-                sequence_number=record.sequence_number,
+                source=result.value_node.hex()[:12] if result and result.value_node else "local",
+                sequence_number=best.sequence_number,
+                versions=versions,
+                stale_local=bool(local is not None and best is not local),
             )
-        return record
+        return best
 
     async def resolve_contact(self, node_id: bytes) -> Contact:
         """Найти контакт узла по ``NodeID`` через подписанную запись DHT."""

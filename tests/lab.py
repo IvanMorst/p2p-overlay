@@ -141,6 +141,20 @@ class Lab:
                     await self.join(index, seed)
         else:
             raise ValueError(f"unknown bootstrap scheme: {scheme}")
+        await self.republish_all()
+
+    async def republish_all(self) -> list[dict[str, object]]:
+        """Переопубликовать записи после сходимости.
+
+        На этапе bootstrap таблицы ещё малы, поэтому репликация может получить
+        меньше R кандидатов. Повторная публикация после сходимости доводит
+        записи до штатного числа хранителей.
+        """
+        reports: list[dict[str, object]] = []
+        for index in sorted(self.active):
+            report = await self.nodes[index].publish_self()
+            reports.append(report.to_dict())
+        return reports
 
     async def join(self, index: int, peer_index: int) -> dict[str, object]:
         report = await self.nodes[index].join([self.peer_of(peer_index)])

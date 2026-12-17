@@ -264,6 +264,12 @@ async def main_async(args: argparse.Namespace, run_dir: Path) -> int:
         print(f"nodes ready: {len(states)}")
         conv = await convergence(ports, timeout=args.converge_timeout)
         print(f"contacts per node: {conv['contacts']}")
+        # После сходимости записи переопубликовываются: на этапе bootstrap
+        # таблицы ещё малы, и репликация не добирает R хранителей.
+        for port in ports:
+            async with await ControlClient.connect("127.0.0.1", port) as client:
+                await client.request("put")
+        print("records republished after convergence")
 
         if args.send:
             if args.nodes < args.relays + 2:

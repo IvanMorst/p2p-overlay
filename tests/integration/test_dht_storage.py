@@ -81,8 +81,10 @@ async def test_rollback_is_rejected_by_holder(storage_lab: Lab) -> None:
     owner = storage_lab.node(1)
     holder = storage_lab.node(0)
     key = record_key_for_node(owner.node_id)
-    current = owner.storage.get_by_node(owner.node_id)
-    assert current is not None
+    # Откат считается относительно версии, которая уже есть у хранителя.
+    holder_record = holder.storage.get(key)
+    assert holder_record is not None
+    current = holder_record
     rolled_back = NodeRecord.create(
         owner.identity,
         [Address("127.0.0.1", owner.bound_port)],
