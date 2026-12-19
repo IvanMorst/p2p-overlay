@@ -55,3 +55,18 @@ tun-*/
 e2e-*/
 rep[0-9]*/
 .work/
+
+# Материалы защиты: в репозитории не публикуются
+PASSPORT.md
+AI-DECLARATION.md
+diag_proxy.py
+docs/DEFENSE.md
+docs/PERTURBATIONS.md
+docs/SLIDES.md
+docs/NOTE.md
+docs/СПРАВКА*.md
+docs/*.docx
+docs/*.pptx
+docs/*.pdf
+docs/images/
+artifacts/demo/
