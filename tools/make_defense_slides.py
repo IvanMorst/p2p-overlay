@@ -1,6 +1,6 @@
 """Сборка презентации к защите курсовой работы (8 слайдов, 16:9).
 
-Источники фактов: docs/SLIDES.md, docs/EXPERIMENT.md, docs/THREAT-MODEL.md,
+Источники фактов: доклад и слайды (вне репозитория), docs/EXPERIMENT.md, docs/THREAT-MODEL.md,
 ARCHITECTURE.md, PROTOCOL.md, README.md, artifacts/experiment/*.
 
 Запуск:
@@ -685,7 +685,7 @@ def slide7(prs):
         ("С участием ИИ: весь код подсистем, тесты, инструменты, документация; записка и "
          "презентация сгенерированы скриптами.", 12.5, False, GREY),
         ("Без ИИ и вопреки ИИ: строки [ЗАПОЛНИТЬ АВТОРОМ] — полная декларация в "
-         "AI-DECLARATION.md, краткая версия на слайде 8.", 12.5, False, GREY),
+         "декларация ИИ (вне репозитория), краткая версия на слайде 8.", 12.5, False, GREY),
     ]
     first = True
     for text, size, bold, color in lines:
@@ -755,7 +755,7 @@ def slide8(prs):
 
     note, tf = textbox(slide, Inches(0.55), Inches(5.78), Inches(12.2), Inches(0.6))
     p = tf.paragraphs[0]
-    set_run(p.add_run(), "Полная версия — AI-DECLARATION.md в репозитории. ", size=12,
+    set_run(p.add_run(), "Полная версия — декларация ИИ (вне репозитория) в репозитории. ", size=12,
             bold=True, color=NAVY)
     set_run(p.add_run(), "Пункты 4–6 заполняет автор: это факты личного опыта, "
                          "и за него их утверждать нельзя.", size=12, color=GREY)

@@ -827,8 +827,8 @@ async def run_demo(out_dir: Path, *, nodes: int, pause: bool) -> dict[str, Any]:
     for path in demo.report["artifacts"]:
         print(f"  артефакт: {path}")
     print(
-        "  далее: docs/СПРАВКА-К-ЗАЩИТЕ.md (что говорить), "
-        "docs/PERTURBATIONS.md (команды для комиссии)"
+        "  далее: справка к защите (вне репозитория) (что говорить), "
+        "меню возмущений (вне репозитория) (команды для комиссии)"
     )
     return demo.report
 
