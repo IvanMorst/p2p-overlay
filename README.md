@@ -23,38 +23,111 @@ Kademlia DHT, многопереходным туннелем, аутентиф�
 
 ## Требования
 
-- Python 3.11 или новее
-- Linux, macOS или Windows (проверено на Python 3.13 / Windows 11)
-- Docker и Docker Compose — только для сценариев развёртывания
+- Python 3.11 или новее (проверено на 3.13)
+- Windows, Linux или macOS
+- Docker не требуется: стенд запускается как независимые процессы
+- Для Windows нужен PowerShell, для Linux — обычный терминал
 
 ## Установка
 
-```powershell
-cd "C:\Users\Ivan Morst\Desktop\DeekKR\python"
+Команды одинаковы для Windows и Linux; различаются только активация окружения и
+имя интерпретатора. Активацию нужно повторять в каждом новом терминале.
 
-# 1. виртуальное окружение (один раз)
-python -m venv .venv
+### Windows (PowerShell)
+
+```powershell
+cd C:\путь\к\проекту
+
+python -m venv .venv                 # один раз
 .\.venv\Scripts\activate
 
-# 2. зависимости (нужны один раз; если окружение уже собрано, шаг пропускается)
-pip install -e ".[dev]"
+pip install -e ".[dev]"              # один раз
+overlay --help                       # проверка, что команда доступна
 ```
 
-Если команда `python` не найдена, запускайте интерпретатор по полному пути
-(`C:\Python313\python.exe -m venv .venv`) или используйте `py -3 -m venv .venv`.
-Команды `source .venv/bin/activate` — для Linux и macOS; в PowerShell активация
-делается как `.\.venv\Scripts\activate`.
+Если `python` не найден, используйте `py -3 -m venv .venv` или полный путь
+(`C:\Python313\python.exe -m venv .venv`). Команда `source .venv/bin/activate`
+работает только в Linux и macOS; в PowerShell активация — `.\\.venv\\Scripts\\activate`.
 
-Если `pip install -e ".[dev]"` долго молчит: он обращается к индексу пакетов в
-сети. Проверьте сеть командой `pip install -e ".[dev]" -v --timeout 15`; если
-зависимости уже установлены (это видно по работающим `pytest` и `overlay --help`),
-шаг можно пропустить — проект установлен в режиме разработки.
-
-Проверка установки:
+### Ubuntu / Linux
 
 ```bash
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git    # один раз
+
+cd ~/p2p-overlay
+python3 -m venv .venv
+source .venv/bin/activate
+
+pip install -e ".[dev]"              # один раз
 overlay --help
+```
+
+Нужен Python 3.11 или новее — проверьте `python3 --version`. В Ubuntu 24.04 это
+3.12; в Ubuntu 22.04 по умолчанию 3.10, тогда поставьте более новый:
+
+```bash
+sudo apt install -y software-properties-common
+sudo add-apt-repository -y ppa:deadsnakes/ppa
+sudo apt install -y python3.12 python3.12-venv
+python3.12 -m venv .venv
+```
+
+### Если на машине нет доступа к PyPI
+
+Зависимости можно привезти с собой. На машине с интернетом и **той же версией
+Python и той же ОС**:
+
+```bash
+pip download -d wheels -e ".[dev]"
+```
+
+Скопировать папку `wheels` рядом с проектом и на целевой машине выполнить:
+
+```bash
+pip install --no-index --find-links=wheels -e ".[dev]"
+```
+
+### Что запустить после установки
+
+```bash
+# тесты: 227 штук, около 100 секунд
 pytest -q
+
+# стиль и типы
+ruff check src tests tools
+mypy src
+
+# демонстрация всего функционала по шагам (12 шагов)
+python tools/demo.py                 # прогон подряд, около 1,5 минуты
+python tools/demo.py --pause         # с паузой после каждого шага
+
+# стенд из 13 узлов, живёт 900 секунд
+python tools/run_lab.py --nodes 13 --scheme star --duration 900 --dir results/demo13
+
+# сценарий трёх отказов: хранитель, кандидат поиска, ретранслятор
+python tools/scenario_failures.py --nodes 9 --out artifacts/scenario-failures
+
+# контрольный перехват TLS-сессии с сохранением pcap
+python tools/tls_probe.py --out artifacts/tls-dump
+
+# эксперимент из раздела 15 ТЗ и отчёт по нему
+python tools/run_experiment.py --nodes 13 --schemes star ring \
+    --convergence-runs 5 --lookups 30 --holder-failures 5 \
+    --relay-failures 5 --messages 30 --out artifacts/experiment
+python tools/analyze_results.py --input artifacts/experiment
+```
+
+Управление работающим стендом — в отдельном терминале (NodeID берётся из
+`overlay info`):
+
+```bash
+overlay info    --config results/demo13/configs/node0.toml --brief
+overlay table   --config results/demo13/configs/node0.toml
+overlay lookup  --config results/demo13/configs/node0.toml --node <NodeID>
+overlay put     --config results/demo13/configs/node0.toml
+overlay send    --config results/demo13/configs/node0.toml --to <NodeID> --message "привет"
+overlay tunnels --config results/demo13/configs/node0.toml --selection
 ```
 
 ## Быстрый старт
