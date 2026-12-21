@@ -10,10 +10,16 @@ Kademlia DHT, многопереходным туннелем, аутентиф�
 
 ## Оглавление
 
+- [Порядок запуска на новой машине](#порядок-запуска-на-новой-машине)
 - [Требования](#требования)
-- [Установка](#установка)
-- [Быстрый старт](#быстрый-старт)
-- [Стенд из N узлов одной командой](#стенд-из-n-узлов-одной-командой)
+- [1. Клонирование и версия](#1-клонирование-и-версия)
+- [2. Установка](#2-установка)
+- [3. Проверка установки](#3-проверка-установки)
+- [4. Полная демонстрация всего функционала](#4-полная-демонстрация-всего-функционала)
+- [5. Стенд из N узлов и работа с ним](#5-стенд-из-n-узлов-и-работа-с-ним)
+- [6. Демонстрация на двух узлах](#6-демонстрация-на-двух-узлах)
+- [7. Сценарий отказов и контрольный перехват](#7-сценарий-отказов-и-контрольный-перехват)
+- [8. Эксперимент и графики](#8-эксперимент-и-графики)
 - [Команды CLI](#команды-cli)
 - [Конфигурация](#конфигурация)
 - [Тесты](#тесты)
@@ -21,33 +27,60 @@ Kademlia DHT, многопереходным туннелем, аутентиф�
 - [Статус этапов](#статус-этапов)
 - [Документация](#документация)
 
+## Порядок запуска на новой машине
+
+Кратко, по шагам; подробности — в разделах ниже.
+
+| Шаг | Команда | Время |
+|---|---|---|
+| 1 | `git clone https://github.com/IvanMorst/p2p-overlay.git && cd p2p-overlay && git checkout v1.0` | 10 с |
+| 2 | создать окружение и поставить зависимости (раздел 2) | 1–2 мин |
+| 3 | `pytest -q` — 227 тестов | ~100 с |
+| 4 | `python tools/demo.py --pause` — весь функционал по шагам | ~2 мин |
+| 5 | `python tools/run_lab.py --nodes 13 --scheme star --duration 900 --dir results/demo13` | 30 с |
+| 6 | `python tools/scenario_failures.py --nodes 9 --out artifacts/scenario-failures` | ~40 с |
+
 ## Требования
 
 - Python 3.11 или новее (проверено на 3.13)
-- Windows, Linux или macOS
+- Windows, Linux или macOS; на Windows команды выполняются в PowerShell
+- Git — для клонирования репозитория
 - Docker не требуется: стенд запускается как независимые процессы
-- Для Windows нужен PowerShell, для Linux — обычный терминал
+- Свободные порты `7100+` (данные) и `9100+` (управление) при работе стенда
 
-## Установка
+## 1. Клонирование и версия
 
-Команды одинаковы для Windows и Linux; различаются только активация окружения и
-имя интерпретатора. Активацию нужно повторять в каждом новом терминале.
+```bash
+git clone https://github.com/IvanMorst/p2p-overlay.git
+cd p2p-overlay
+git checkout v1.0                 # версия, которая демонстрируется
+git log -1 --oneline              # хэш коммита этой версии
+```
+
+Тег `v1.0` — фиксированная версия проекта. Хэш, напечатанный последней командой,
+совпадает с тем, что указан в паспорте реализации.
+
+## 2. Установка
+
+Активацию окружения нужно повторять в каждом новом терминале. Если активация
+мешает, вызывайте интерпретатор по пути: `.venv\Scripts\python.exe` (Windows) или
+`.venv/bin/python` (Linux) — результат тот же.
 
 ### Windows (PowerShell)
 
 ```powershell
-cd C:\путь\к\проекту
+cd C:\work\p2p-overlay
 
 python -m venv .venv                 # один раз
 .\.venv\Scripts\activate
 
 pip install -e ".[dev]"              # один раз
-overlay --help                       # проверка, что команда доступна
 ```
 
-Если `python` не найден, используйте `py -3 -m venv .venv` или полный путь
-(`C:\Python313\python.exe -m venv .venv`). Команда `source .venv/bin/activate`
-работает только в Linux и macOS; в PowerShell активация — `.\\.venv\\Scripts\\activate`.
+Если `python` не найден — используйте `py -3 -m venv .venv` или полный путь
+(`C:\Python313\python.exe -m venv .venv`).
+Если PowerShell запрещает активацию:
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
 
 ### Ubuntu / Linux
 
@@ -60,7 +93,6 @@ python3 -m venv .venv
 source .venv/bin/activate
 
 pip install -e ".[dev]"              # один раз
-overlay --help
 ```
 
 Нужен Python 3.11 или новее — проверьте `python3 --version`. В Ubuntu 24.04 это
@@ -71,69 +103,139 @@ sudo apt install -y software-properties-common
 sudo add-apt-repository -y ppa:deadsnakes/ppa
 sudo apt install -y python3.12 python3.12-venv
 python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
 ```
 
 ### Если на машине нет доступа к PyPI
 
-Зависимости можно привезти с собой. На машине с интернетом и **той же версией
-Python и той же ОС**:
+На машине с интернетом и **той же версией Python и той же ОС**:
 
 ```bash
 pip download -d wheels -e ".[dev]"
 ```
 
-Скопировать папку `wheels` рядом с проектом и на целевой машине выполнить:
+Затем скопировать папку `wheels` рядом с проектом и на целевой машине выполнить:
 
 ```bash
 pip install --no-index --find-links=wheels -e ".[dev]"
 ```
 
-### Что запустить после установки
+## 3. Проверка установки
 
 ```bash
-# тесты: 227 штук, около 100 секунд
-pytest -q
-
-# стиль и типы
-ruff check src tests tools
-mypy src
-
-# демонстрация всего функционала по шагам (12 шагов)
-python tools/demo.py                 # прогон подряд, около 1,5 минуты
-python tools/demo.py --pause         # с паузой после каждого шага
-
-# стенд из 13 узлов, живёт 900 секунд
-python tools/run_lab.py --nodes 13 --scheme star --duration 900 --dir results/demo13
-
-# сценарий трёх отказов: хранитель, кандидат поиска, ретранслятор
-python tools/scenario_failures.py --nodes 9 --out artifacts/scenario-failures
-
-# контрольный перехват TLS-сессии с сохранением pcap
-python tools/tls_probe.py --out artifacts/tls-dump
-
-# эксперимент из раздела 15 ТЗ и отчёт по нему
-python tools/run_experiment.py --nodes 13 --schemes star ring \
-    --convergence-runs 5 --lookups 30 --holder-failures 5 \
-    --relay-failures 5 --messages 30 --out artifacts/experiment
-python tools/analyze_results.py --input artifacts/experiment
+overlay --help                # команда доступна
+pytest -q                     # 227 passed
+ruff check src tests tools    # стиль: All checks passed
+mypy src                      # типы: Success, no issues found
 ```
 
-Управление работающим стендом — в отдельном терминале (NodeID берётся из
-`overlay info`):
+Проверка отдельных групп тестов:
+
+```bash
+pytest tests/unit -q          # модульные
+pytest tests/negative -q      # негативные: подмена ключа, replay, подделка записи
+pytest tests/integration -q   # интеграционные: DHT, TLS, туннель, отказы
+```
+
+## 4. Полная демонстрация всего функционала
+
+Скрипт поднимает стенд и последовательно проходит по всем подсистемам, печатая
+для каждого шага три строки: что делаем, что получили, что это значит.
+
+```bash
+python tools/demo.py            # прогон подряд, около 1,5 минуты
+python tools/demo.py --pause    # с паузой после каждого шага
+```
+
+Двенадцать шагов: стенд и защищённый канал → идентичность и подмена ключа →
+k-bucket и невырожденность → поиск в DHT → хранение с кворумом → отказ
+хранителя → построение туннеля и журнал выбора ретрансляторов → доставка
+сообщения и повтор `message_id` → перехват межузлового канала → отказ
+ретранслятора → отказ получателя → негативные проверки.
+
+Результат: `artifacts/demo/demo-report.json` (итог по шагам) и
+`artifacts/demo/capture.pcap` (дамп перехвата). Код возврата 0 означает, что все
+шаги пройдены.
+
+## 5. Стенд из N узлов и работа с ним
+
+Скрипт создаёт CA, генерирует конфигурации, запускает N независимых процессов,
+ждёт сходимости, проверяет доставку сообщения и складывает всё в отдельный
+каталог:
+
+```bash
+python tools/run_lab.py --nodes 13 --scheme star --duration 900 --dir results/demo13
+```
+
+Пример вывода:
+
+```text
+stand directory: .../results/demo13
+configs: 13, scheme: star, k=3, relays=2
+nodes ready: 13
+contacts per node: [5, 7, 11, 11, 10, 5, 8, 5, 7, 6, 5, 7, 9]
+records republished after convergence
+keeping the stand alive for 900.0 s (Ctrl+C to stop)
+```
+
+Число контактов у узлов разное и меньше двенадцати (`N − 1`) — это и есть
+невырожденность: ни один узел не знает всех остальных.
+
+Полезные ключи: `--scheme star|ring|tree|multi-seed`, `--relays N`, `--k N`,
+`--alpha N`, `--replication R`, `--ttl SEC`, `--refresh SEC`, `--base-port`,
+`--control-base`, `--send` (отправить контрольное сообщение), `--duration SEC`.
+
+Стенд занимает порты `7100+` и `9100+`, чтобы не пересекаться с конфигурациями
+`configs/demo` (`7000`/`9000`). Если порты заняты прежним прогоном, скрипт
+сообщит об этом и не стартует — помогает `--base-port 7400 --control-base 9400`.
+
+Управление работающим стендом (в отдельном терминале). **Ключ `--config`
+указывается после команды:**
 
 ```bash
 overlay info    --config results/demo13/configs/node0.toml --brief
 overlay table   --config results/demo13/configs/node0.toml
+overlay contacts --config results/demo13/configs/node0.toml
 overlay lookup  --config results/demo13/configs/node0.toml --node <NodeID>
 overlay put     --config results/demo13/configs/node0.toml
+overlay get     --config results/demo13/configs/node0.toml --node <NodeID>
+overlay records --config results/demo13/configs/node0.toml
 overlay send    --config results/demo13/configs/node0.toml --to <NodeID> --message "привет"
 overlay tunnels --config results/demo13/configs/node0.toml --selection
+overlay history --config results/demo13/configs/node0.toml --limit 5
 ```
 
-## Быстрый старт
+`NodeID` печатает команда `overlay info --config PATH --brief` (строка `node_id`).
 
-Стенд создаёт собственный корневой сертификат (CA), поэтому первый шаг — один
-раз инициализировать PKI:
+Повтор сообщения с тем же `message_id` — проверка дедупликации:
+
+```bash
+overlay send --config results/demo13/configs/node0.toml --to <NodeID> --message "кадр" --message-id 000000000000000000000000000000ab
+overlay send --config results/demo13/configs/node0.toml --to <NodeID> --message "кадр" --message-id 000000000000000000000000000000ab
+# вторая отправка вернёт status=duplicate
+```
+
+Остановка отдельного узла (остальной стенд продолжает работать):
+
+```powershell
+# Windows
+Stop-Process -Id (Get-Content results/demo13/pids/pids.json | ConvertFrom-Json).node3
+```
+
+```bash
+# Linux
+kill $(python -c "import json;print(json.load(open('results/demo13/pids/pids.json'))['node3'])")
+```
+
+Следующая отправка обнаружит отказ, перестроит маршрут и доставит сообщение;
+новый маршрут и причина отказа видны в `overlay tunnels --selection`.
+
+## 6. Демонстрация на двух узлах
+
+Минимальный запуск без скриптов, если нужно показать работу «руками».
+
+Разово создать CA стенда:
 
 ```bash
 overlay pki init --out configs/demo/pki
@@ -145,101 +247,64 @@ overlay pki init --out configs/demo/pki
 overlay run --config configs/demo/node-a.toml
 ```
 
-Терминал 2 — узел B, который присоединяется к A:
+Терминал 2 — узел B, который к нему присоединяется:
 
 ```bash
 overlay run --config configs/demo/node-b.toml
 ```
 
+Терминал 3 — состояние, записи, поиск и сообщение:
+
+```bash
+overlay info   --config configs/demo/node-a.toml --brief
+overlay table  --config configs/demo/node-b.toml
+overlay get    --config configs/demo/node-b.toml --node <NodeID узла A>
+overlay lookup --config configs/demo/node-b.toml --node <NodeID узла A>
+overlay send   --config configs/demo/node-b.toml --to <NodeID узла A> --message "привет"
+```
+
 Каждый узел печатает свой `NodeID`, адрес, порт локального интерфейса
 управления, параметры защиты и число контактов после bootstrap.
 
-Терминал 3 — состояние, адресная запись и поиск:
+## 7. Сценарий отказов и контрольный перехват
+
+Воспроизводимый сценарий трёх отказов: останавливает хранителя записи, кандидата
+поиска и активный ретранслятор, **проверяя результат каждой инъекции**:
 
 ```bash
-overlay info --config configs/demo/node-a.toml --brief
-overlay table --config configs/demo/node-b.toml
-overlay get  --config configs/demo/node-b.toml --node <NodeID узла A>
-overlay lookup --config configs/demo/node-b.toml --node <NodeID узла A>
+python tools/scenario_failures.py --nodes 9 --out artifacts/scenario-failures
 ```
-
-Ожидаемый результат `lookup`: цель найдена, указаны число итераций, число RPC
-и длительность поиска.
-
-## Стенд из N узлов одной командой
-
-Скрипт создаёт CA, генерирует конфигурации, запускает N независимых процессов,
-ждёт готовности, проверяет доставку сообщения через туннель и сохраняет
-результаты в отдельный каталог:
 
 ```bash
-python tools/run_lab.py --nodes 4 --scheme star --send --duration 30 --dir results/lab4
+echo $?              # Linux: 0 = все проверки пройдены
 ```
-
-Пример вывода:
-
-```text
-stand directory: .../results/lab4
-configs: 4, scheme: star, k=3, relays=2
-nodes ready: 4
-contacts per node: [3, 3, 3, 3]
-message: delivered latency=0.0567s hops=a1b2c3d4e5f6 -> ... -> <получатель>
-```
-
-Схемы bootstrap: `star`, `ring`, `tree`, `multi-seed`. Каталог прогона содержит
-`pki/`, `configs/`, `state/`, `logs/`, `results/` и `manifest.json`.
-
-Стенд занимает порты `7100+` и `9100+`, чтобы не пересекаться с демонстрационными
-конфигурациями из `configs/demo` (`7000`/`9000`). Если порты уже заняты прежним
-прогоном или запущенным узлом, скрипт сообщает об этом и не стартует.
-
-Во время работы стенда доступны команды через локальный интерфейс управления:
-
-```bash
-overlay tunnels --config results/lab4/configs/node0.toml
-overlay history --config results/lab4/configs/node0.toml
-overlay send    --config results/lab4/configs/node0.toml --to <NodeID> --message "текст"
-```
-
-Отказ ретранслятора имитируется остановкой его процесса: следующая отправка
-автоматически построит новый маршрут в обход отказавшего узла.
-
-## Полная демонстрация одной командой
-
-Скрипт `tools/demo.py` последовательно проходит по всем подсистемам и печатает,
-что делается, что получено и что это значит:
-
 ```powershell
-python tools/demo.py --pause     # с паузой после каждого шага: удобно для доклада
-python tools/demo.py             # прогон подряд
+echo $LASTEXITCODE   # Windows: 0 = все проверки пройдены
 ```
 
-Шаги: стенд и защищённый канал, идентичность и подмена ключа, k-bucket и
-невырожденность, поиск в DHT, хранение с кворумом, отказ хранителя, туннель и
-журнал выбора, доставка сообщения и повтор `message_id`, перехват межузлового
-канала, отказ ретранслятора, отказ получателя, негативные проверки. Итог и
-артефакты (дамп и отчёт) складываются в `artifacts/demo`.
+Результаты: `report.json` (итог проверок) и `events.jsonl` (сырые наблюдения).
+Минимальный стенд — 8 узлов: каждая инъекция уменьшает число живых.
 
-## Эксперимент и сценарий отказов
-
-Полный набор измерений из раздела 15 ТЗ запускается одной командой и
-сохраняет сырые данные, а таблицы и графики строятся из них отдельным
-скриптом:
+Контрольный перехват TLS-сессии с сохранением дампа:
 
 ```bash
-# измерения: сходимость, поиски, отказы хранителя и ретранслятора, сообщения
+python tools/tls_probe.py --out artifacts/tls-dump
+```
+
+`artifacts/tls-dump/capture.pcap` открывается в Wireshark: видны только записи
+`handshake` и `application_data`, открытого текста нет.
+
+## 8. Эксперимент и графики
+
+Полный набор измерений из раздела 15 ТЗ, затем обработка **только по сырым
+файлам**:
+
+```bash
 python tools/run_experiment.py --nodes 13 --schemes star ring \
     --convergence-runs 5 --lookups 30 --holder-failures 5 \
     --relay-failures 5 --messages 30 --out artifacts/experiment
 
-# таблицы, статистика и графики — только из сырых файлов
 python tools/analyze_results.py --input artifacts/experiment
-
-# воспроизводимый сценарий трёх отказов с проверкой результата
-python tools/scenario_failures.py --nodes 7 --out artifacts/scenario-failures
-
-# контрольный перехват TLS-сессии с сохранением pcap
-python tools/tls_probe.py --out artifacts/tls-dump
 ```
 
 Что получается в `artifacts/experiment`:
@@ -273,9 +338,9 @@ analysis/charts/*.svg    графики, построенные из raw/*.jsonl
 | `overlay put --config PATH` | опубликовать собственную адресную запись |
 | `overlay get --config PATH --node HEX` | найти адресную запись по `NodeID` |
 | `overlay records --config PATH` | локальное хранилище записей DHT |
-| `overlay send --config PATH --to HEX --message TEXT` | отправить сообщение через туннель |
+| `overlay send --config PATH --to HEX --message TEXT [--message-id HEX32]` | отправить сообщение через туннель |
 | `overlay tunnels --config PATH [--selection]` | состояние туннелей, журнал выбора ретрансляторов, отказы |
-| `overlay history --config PATH` | история отправки и приёма |
+| `overlay history --config PATH [--limit N]` | история отправки и приёма |
 | `overlay pki init --out DIR` | создать CA стенда |
 | `overlay pki issue --config PATH` | выпустить сертификат узла |
 
@@ -295,7 +360,7 @@ analysis/charts/*.svg    графики, построенные из raw/*.jsonl
 | `[network]` | `listen_host`, `listen_port`, `advertise_host`, тайм-ауты, `max_frame_payload`, `bootstrap_peers` |
 | `[dht]` | `k_bucket_size`, `alpha`, `replication_factor`, `store_success_acks`, `record_ttl_seconds`, `refresh_interval_seconds`, `republish_fraction`, лимиты записей и поиска |
 | `[security]` | `mode`, `ca_cert`, `ca_key`, `tls_min_version`, `verify_peer_identity`, `replay_cache_size` |
-| `[tunnel]` | `min_relays`, `max_relays`, `max_hops`, `ttl_seconds`, `pool_size`, тайм-ауты, `allow_direct_fallback` |
+| `[tunnel]` | `min_relays`, `max_relays`, `max_hops`, `ttl_seconds`, `idle_timeout_seconds`, `pool_size`, тайм-ауты, `allow_direct_fallback` |
 | `[app]` | `max_message_bytes`, `history_size` |
 | `[metrics]` | `enabled`, `dir`, `run_id` |
 | `[control]` | `host`, `port` (0 — выключено) |
@@ -307,10 +372,10 @@ analysis/charts/*.svg    графики, построенные из raw/*.jsonl
 ## Тесты
 
 ```bash
-pytest -q                 # весь набор
-pytest tests/unit -q      # модульные
-pytest tests/negative -q  # негативные
-pytest tests/integration -q
+pytest -q                     # весь набор: 227 тестов
+pytest tests/unit -q          # модульные
+pytest tests/negative -q      # негативные
+pytest tests/integration -q   # интеграционные
 ```
 
 Статический анализ:
@@ -338,7 +403,7 @@ p2p-overlay/
     security/    base.py  plain.py  pki.py  tls.py  trust.py  replay.py
     tunnel/      route.py  manager.py  e2e.py
     app/         messages.py
-    metrics/     events.py
+    metrics/     events.py  capture.py
   tests/
     unit/  negative/  integration/  lab.py  proxy.py  conftest.py
   tools/
@@ -351,7 +416,6 @@ p2p-overlay/
     tls_probe.py           контрольный перехват с сохранением pcap
   docs/
     COMPLIANCE.md  EXPERIMENT.md  THREAT-MODEL.md
-    DEFENSE.md     NOTE.md       SLIDES.md
   artifacts/
     experiment/        сырые данные и анализ
     scenario-failures/ проверенный сценарий отказов
@@ -370,8 +434,8 @@ p2p-overlay/
 | 6 | Масштабирование, bootstrap-схемы, отказы | выполнен: `N = 13`, `star`/`ring`, невырожденность, проверенный сценарий отказов |
 | 7 | Расширение | не реализовано: продвинутые требования не заявляются |
 | 8 | Эксперимент, статистика, графики | выполнен: 10 запусков сходимости, 60 поисков, 10 инъекций отказов, 60 сообщений |
-| 9 | Документация и трассируемость | выполнено: `docs/COMPLIANCE.md`, записка и доклад черновиками |
-| 10 | Защита | сценарий готов: сценарий защиты (вне репозитория) |
+| 9 | Документация и трассируемость | выполнено: [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) |
+| 10 | Демонстрация и разбор результатов | выполнено: `tools/demo.py`, [`docs/EXPERIMENT.md`](docs/EXPERIMENT.md) |
 
 ## Документация
 
@@ -381,6 +445,3 @@ p2p-overlay/
 - [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) — матрица соответствия ТЗ и чек-листу.
 - [`docs/EXPERIMENT.md`](docs/EXPERIMENT.md) — план, результаты и угрозы валидности.
 - [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) — угрозы, контрмеры и ограничения.
-- сценарий защиты (вне репозитория) — сценарий защиты по шагам.
-- пояснительная записка (вне репозитория) — черновик пояснительной записки.
-- доклад и слайды (вне репозитория) — план доклада и слайдов.
